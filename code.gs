@@ -329,6 +329,18 @@ function _rmmsIsGabahProduct_(product) {
     (category === 'BAHAN_BAKU' && (name.indexOf('GABAH') !== -1 || sku.indexOf('GBH') === 0));
 }
 
+function _rmmsFindProductByOutputType_(products, outputType) {
+  var target = String(outputType || '').trim().toUpperCase();
+  return (products || []).find(function(p) {
+    var type = String(_rmmsGetField_(p, ['product_type', 'productType', 'jenis_produk', 'tipe_produk'])).trim().toUpperCase();
+    var category = String(_rmmsGetField_(p, ['category', 'kategori'])).trim().toUpperCase();
+    var name = String(_rmmsGetField_(p, ['product_name', 'name', 'nama_produk'])).trim().toUpperCase();
+    var active = _rmmsIsProductActive_(p);
+    if (!active) return false;
+    return type === target || category === target || name.indexOf(target) !== -1;
+  }) || null;
+}
+
 function _rmmsIsProductActive_(product) {
   var activeRaw = _rmmsGetField_(product, ['is_active', 'active', 'aktif']);
   var status = String(_rmmsGetField_(product, ['status', 'product_status'])).trim().toUpperCase();
@@ -1948,8 +1960,8 @@ function _rmmsVoidPurchase_(data, user) {
 }
 
 function _rmmsCreateProduction_(data, user) {
-  var inputProdId = String(data.inputProductId || 'PRD-0002');
-  var berasProdId = String(data.berasProductId || 'PRD-0003');
+  var inputProdId = String(data.inputProductId || '').trim();
+  var berasProdId = String(data.berasProductId || '').trim();
   var warehouseId = String(data.warehouseId || 'WH-0001');
   var dateStr = String(data.date || _rmmsTodayStr_()).slice(0, 10);
 
@@ -1970,10 +1982,19 @@ function _rmmsCreateProduction_(data, user) {
   }
 
   var products = _rmmsReadAll_('PRODUCTS');
-  var gabahProd = products.find(function(p) { return p.product_id === inputProdId; }) || { avg_cost: 7000 };
-  var berasProd = products.find(function(p) { return p.product_id === berasProdId; }) || { sell_price: 13800 };
-  var dedakProd = products.find(function(p) { return p.product_id === 'PRD-0005'; }) || { sell_price: 3200 };
-  var sekamProd = products.find(function(p) { return p.product_id === 'PRD-0006'; }) || { sell_price: 900 };
+  var gabahProd = products.find(function(p) { return String(p.product_id) === inputProdId; });
+  var berasProd = products.find(function(p) { return String(p.product_id) === berasProdId; });
+  var dedakProd = _rmmsFindProductByOutputType_(products, 'DEDAK');
+  var sekamProd = _rmmsFindProductByOutputType_(products, 'SEKAM');
+  if (!inputProdId || !berasProdId || !gabahProd || !_rmmsIsGabahProduct_(gabahProd)) {
+    return _rmmsErr_('Bahan baku gabah tidak valid. Pilih produk dengan jenis GABAH.');
+  }
+  if (!berasProd || String(_rmmsGetField_(berasProd, ['product_type', 'productType', 'jenis_produk', 'tipe_produk'])).trim().toUpperCase() !== 'BERAS') {
+    return _rmmsErr_('Produk beras hasil penggilingan tidak valid.');
+  }
+  if ((dedakQty > 0 && !dedakProd) || (sekamQty > 0 && !sekamProd)) {
+    return _rmmsErr_('Master produk DEDAK atau SEKAM belum tersedia/aktif di sheet PRODUCTS.');
+  }
 
   var gabahUnitCost = Number(gabahProd.avg_cost) || 7000;
   var gabahTotalCost = gabahInput * gabahUnitCost;
@@ -2063,7 +2084,7 @@ function _rmmsCreateProduction_(data, user) {
     _rmmsUpdateStockAndLedger_({
       refType: 'PRODUCTION',
       refId: batchId,
-      productId: 'PRD-0005',
+      productId: dedakProd.product_id,
       warehouseId: 'WH-0002',
       qtyDelta: dedakQty,
       unitCost: dedakHpp,
@@ -2084,7 +2105,7 @@ function _rmmsCreateProduction_(data, user) {
     _rmmsUpdateStockAndLedger_({
       refType: 'PRODUCTION',
       refId: batchId,
-      productId: 'PRD-0006',
+      productId: sekamProd.product_id,
       warehouseId: 'WH-0002',
       qtyDelta: sekamQty,
       unitCost: sekamHpp,
