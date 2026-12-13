@@ -300,6 +300,44 @@ function _rmmsSanitizeCell_(val) {
   return String(val);
 }
 
+/**
+ * Membaca nilai berdasarkan beberapa kemungkinan nama kolom.
+ * Header dinormalisasi agar tetap terbaca jika ada perbedaan kapital/spasi.
+ */
+function _rmmsGetField_(row, aliases) {
+  if (!row) return '';
+  var keys = Object.keys(row);
+  var wanted = (aliases || []).map(function(a) {
+    return String(a || '').replace(/[\\s_\\-]/g, '').toLowerCase();
+  });
+  for (var i = 0; i < keys.length; i++) {
+    var normalized = String(keys[i] || '').replace(/[\\s_\\-]/g, '').toLowerCase();
+    if (wanted.indexOf(normalized) !== -1) {
+      var value = row[keys[i]];
+      if (value !== null && value !== undefined && String(value).trim() !== '') return value;
+    }
+  }
+  return '';
+}
+
+function _rmmsIsGabahProduct_(product) {
+  var type = String(_rmmsGetField_(product, ['product_type', 'productType', 'jenis_produk', 'tipe_produk'])).trim().toUpperCase();
+  var category = String(_rmmsGetField_(product, ['category', 'kategori'])).trim().toUpperCase();
+  var name = String(_rmmsGetField_(product, ['product_name', 'name', 'nama_produk'])).trim().toUpperCase();
+  var sku = String(_rmmsGetField_(product, ['sku', 'product_code', 'kode_produk'])).trim().toUpperCase();
+  return type === 'GABAH' || category === 'GABAH' ||
+    (category === 'BAHAN_BAKU' && (name.indexOf('GABAH') !== -1 || sku.indexOf('GBH') === 0));
+}
+
+function _rmmsIsProductActive_(product) {
+  var activeRaw = _rmmsGetField_(product, ['is_active', 'active', 'aktif']);
+  var status = String(_rmmsGetField_(product, ['status', 'product_status'])).trim().toUpperCase();
+  if (String(activeRaw).trim() !== '') {
+    return String(activeRaw).trim().toUpperCase() === 'TRUE' || String(activeRaw).trim() === '1';
+  }
+  return !status || status === 'ACTIVE' || status === 'AKTIF';
+}
+
 function _rmmsReadAll_(sheetName) {
   var cacheKey = String(sheetName || '').trim();
   if (Object.prototype.hasOwnProperty.call(RMMS_REQUEST_READ_CACHE_, cacheKey)) {
@@ -739,17 +777,18 @@ function _rmmsBootstrap_(user) {
 
   var products = _rmmsReadAll_('PRODUCTS').map(function(p) {
     return {
-      id: p.product_id,
-      sku: p.sku || p.product_code || '',
-      name: p.product_name,
-      category: String(p.category || '').trim().toUpperCase(),
-      productType: String(p.product_type || '').trim().toUpperCase(),
-      status: String(p.status || '').trim().toUpperCase(),
-      isActive: String(p.is_active).trim().toUpperCase() === 'TRUE' || String(p.status || '').trim().toUpperCase() === 'ACTIVE',
-      unit: p.unit || p.base_unit || 'kg',
-      sellPrice: Number(p.sell_price || p.selling_price_per_kg || p.selling_price) || 0,
-      avgCost: Number(p.avg_cost || p.avg_cost_per_kg || p.current_hpp) || 0,
-      minStock: Number(p.min_stock || p.min_stock_kg) || 0
+      id: String(_rmmsGetField_(p, ['product_id', 'id']) || '').trim(),
+      sku: String(_rmmsGetField_(p, ['sku', 'product_code', 'kode_produk']) || '').trim(),
+      name: String(_rmmsGetField_(p, ['product_name', 'name', 'nama_produk']) || '').trim(),
+      category: String(_rmmsGetField_(p, ['category', 'kategori']) || '').trim().toUpperCase(),
+      productType: String(_rmmsGetField_(p, ['product_type', 'productType', 'jenis_produk', 'tipe_produk']) || '').trim().toUpperCase(),
+      status: String(_rmmsGetField_(p, ['status', 'product_status']) || '').trim().toUpperCase(),
+      isActive: _rmmsIsProductActive_(p),
+      isGabah: _rmmsIsGabahProduct_(p),
+      unit: _rmmsGetField_(p, ['unit', 'base_unit', 'satuan']) || 'kg',
+      sellPrice: Number(_rmmsGetField_(p, ['sell_price', 'selling_price_per_kg', 'selling_price', 'harga_jual'])) || 0,
+      avgCost: Number(_rmmsGetField_(p, ['avg_cost', 'avg_cost_per_kg', 'current_hpp', 'hpp'])) || 0,
+      minStock: Number(_rmmsGetField_(p, ['min_stock', 'min_stock_kg', 'minimum_stock'])) || 0
     };
   });
 
@@ -1786,15 +1825,15 @@ function _rmmsCreatePurchase_(data, user) {
   var itemId = _rmmsNextId_('PURCHASE_ITEMS', 'item_id', 'PIT');
   var productId = String(data.productId || '').trim();
   var purchaseProduct = _rmmsReadAll_('PRODUCTS').find(function(p) {
-    return String(p.product_id || '').trim() === productId;
+    return String(_rmmsGetField_(p, ['product_id', 'id']) || '').trim() === productId;
   });
-  if (!purchaseProduct) return _rmmsErr_('Jenis gabah tidak ditemukan pada master PRODUCTS.');
-  if (String(purchaseProduct.product_type || '').trim().toUpperCase() !== 'GABAH') {
-    return _rmmsErr_('Produk yang dipilih bukan jenis gabah. Pilih produk dengan product_type GABAH.');
+  if (!purchaseProduct) return _rmmsErr_('Jenis gabah tidak ditemukan pada master PRODUCTS. Muat ulang halaman dan periksa ID produk.');
+  if (!_rmmsIsGabahProduct_(purchaseProduct)) {
+    return _rmmsErr_('Produk yang dipilih bukan gabah. Pastikan product_type = GABAH atau nama produk/kode SKU menunjukkan gabah.');
   }
-  var productStatus = String(purchaseProduct.status || '').trim().toUpperCase();
-  var productActive = String(purchaseProduct.is_active).trim().toUpperCase() === 'TRUE' || productStatus === 'ACTIVE';
-  if (!productActive) return _rmmsErr_('Jenis gabah sedang tidak aktif dan tidak dapat digunakan untuk pembelian.');
+  if (!_rmmsIsProductActive_(purchaseProduct)) {
+    return _rmmsErr_('Jenis gabah sedang tidak aktif dan tidak dapat digunakan untuk pembelian.');
+  }
   var warehouseId = data.warehouseId || 'WH-0001';
 
   _rmmsAppendRow_('PURCHASES', {
