@@ -3,12 +3,9 @@
  * PENGGILINGAN PADI MUBAROK MANAGEMENT SYSTEM (RMMS)
  * FILE: Audit.gs — Jejak Audit Sistem & Riwayat Aktivitas Pengguna
  * ============================================================================
- * Struktur header aktual AUDIT_LOG:
- * A log_id, B timestamp, C user_id, D username, E role, F module,
- * G action, H record_id, I summary, J before_json, K after_json.
- *
- * Fungsi setup di bawah hanya mengubah aturan validasi E dan I;
- * isi/riwayat audit tidak dihapus atau diubah.
+ * Struktur header aktual AUDIT_LOGS mengikuti code.gs:
+ * A log_id, B timestamp, C username, D role, E module, F action, G detail.
+ * Semua fungsi audit menggunakan satu nama sheet dan satu skema ini.
  */
 
 var RMMS_AUDIT_VALID_ROLES_ = [
@@ -28,10 +25,7 @@ function normalizeAuditRole_(role) {
  * keliru dari kolom ber-header "summary". Header dicari secara dinamis.
  */
 function setupAuditRoleValidation() {
-  var sheetName =
-    (typeof RMMS_CONFIG !== 'undefined' && RMMS_CONFIG.SHEETS && RMMS_CONFIG.SHEETS.AUDIT_LOG)
-      ? RMMS_CONFIG.SHEETS.AUDIT_LOG
-      : 'AUDIT_LOG';
+  var sheetName = 'AUDIT_LOGS';
 
   // getSheet() memakai resolver Database.gs dan fallback RMMS_SPREADSHEET_ID.
   var sheet = getSheet(sheetName);
@@ -43,16 +37,11 @@ function setupAuditRoleValidation() {
     .map(function (value) { return String(value || '').trim().toLowerCase(); });
 
   var roleCol = headers.indexOf('role') + 1;
-  var summaryCol = headers.indexOf('summary') + 1;
-  if (roleCol < 1) throw new Error('Header "role" tidak ditemukan pada AUDIT_LOG.');
-  if (summaryCol < 1) throw new Error('Header "summary" tidak ditemukan pada AUDIT_LOG.');
+  if (roleCol < 1) throw new Error('Header "role" tidak ditemukan pada AUDIT_LOGS.');
 
   var rowCount = Math.max(sheet.getMaxRows() - 1, 1);
 
-  // Kolom summary harus berupa teks bebas, bukan dropdown role.
-  sheet.getRange(2, summaryCol, rowCount, 1).clearDataValidations();
-
-  // Role berada di E sesuai header aktual, tidak di I.
+  // Hanya kolom role yang diberi dropdown. Kolom detail tetap berupa teks bebas.
   var roleRule = SpreadsheetApp.newDataValidation()
     .requireValueInList(RMMS_AUDIT_VALID_ROLES_, true)
     .setAllowInvalid(false)
@@ -61,8 +50,7 @@ function setupAuditRoleValidation() {
   sheet.getRange(2, roleCol, rowCount, 1).setDataValidation(roleRule);
 
   SpreadsheetApp.flush();
-  var message = 'Validasi AUDIT_LOG diperbaiki: role pada kolom ' + roleCol +
-    ', validasi summary pada kolom ' + summaryCol + ' dihapus. Data lama tetap utuh.';
+  var message = 'Validasi AUDIT_LOGS diperbaiki: dropdown role dipasang pada kolom ' + roleCol + '. Kolom detail tidak diubah. Data lama tetap utuh.';
   Logger.log(message);
   return message;
 }
@@ -71,10 +59,7 @@ function setupAuditRoleValidation() {
 function writeAuditLog(userContext, module, action, recordId, summary, beforeObj, afterObj) {
   try {
     var actor = userContext || {};
-    var sheetName =
-      (typeof RMMS_CONFIG !== 'undefined' && RMMS_CONFIG.SHEETS && RMMS_CONFIG.SHEETS.AUDIT_LOG)
-        ? RMMS_CONFIG.SHEETS.AUDIT_LOG
-        : 'AUDIT_LOG';
+    var sheetName = 'AUDIT_LOGS';
     var timezone =
       (typeof RMMS_CONFIG !== 'undefined' && RMMS_CONFIG.TIMEZONE)
         ? RMMS_CONFIG.TIMEZONE
@@ -84,18 +69,19 @@ function writeAuditLog(userContext, module, action, recordId, summary, beforeObj
     var logId = 'LOG-' + Utilities.formatDate(now, timezone, 'yyyyMMddHHmmss') +
       '-' + Math.floor(100 + Math.random() * 900);
 
+    var detailText = sanitizeText(summary || '');
+    if (beforeObj || afterObj) {
+      detailText += ' | before=' + (beforeObj ? JSON.stringify(beforeObj).substring(0, 12000) : '{}');
+      detailText += ' | after=' + (afterObj ? JSON.stringify(afterObj).substring(0, 12000) : '{}');
+    }
     var logRecord = {
       log_id: logId,
       timestamp: nowDateTimeISO(),
-      user_id: actor.user_id || 'SYSTEM',
       username: actor.username || 'SYSTEM',
       role: normalizeAuditRole_(actor.role),
       module: sanitizeText(module || 'SYSTEM'),
       action: sanitizeText(action || 'UNKNOWN'),
-      record_id: sanitizeText(recordId || ''),
-      summary: sanitizeText(summary || ''),
-      before_json: beforeObj ? JSON.stringify(beforeObj).substring(0, 45000) : '{}',
-      after_json: afterObj ? JSON.stringify(afterObj).substring(0, 45000) : '{}'
+      detail: detailText.substring(0, 45000)
     };
 
     insertRecord(sheetName, logRecord);
@@ -110,7 +96,7 @@ function writeAuditLog(userContext, module, action, recordId, summary, beforeObj
 function getAuditLogs(filters, userContext) {
   try {
     requirePermission(userContext, 'AUDIT_VIEW');
-    var sheetName = RMMS_CONFIG.SHEETS.AUDIT_LOG || 'AUDIT_LOG';
+    var sheetName = 'AUDIT_LOGS';
     var records = getAllRecords(sheetName);
     var f = filters || {};
 
