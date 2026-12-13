@@ -308,10 +308,10 @@ function _rmmsGetField_(row, aliases) {
   if (!row) return '';
   var keys = Object.keys(row);
   var wanted = (aliases || []).map(function(a) {
-    return String(a || '').replace(/[\\s_\\-]/g, '').toLowerCase();
+    return String(a || '').replace(/[\s_-]/g, '').toLowerCase();
   });
   for (var i = 0; i < keys.length; i++) {
-    var normalized = String(keys[i] || '').replace(/[\\s_\\-]/g, '').toLowerCase();
+    var normalized = String(keys[i] || '').replace(/[\s_-]/g, '').toLowerCase();
     if (wanted.indexOf(normalized) !== -1) {
       var value = row[keys[i]];
       if (value !== null && value !== undefined && String(value).trim() !== '') return value;
