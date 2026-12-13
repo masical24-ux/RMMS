@@ -268,7 +268,7 @@
           <i data-lucide="log-in" class="w-4 h-4"></i>
           <span id="loginSubmitLabel">Masuk ke Sistem RMMS</span>
         </button>
-        <button type="button" id="toggleLoginMode" onclick="toggleLoginMode()" class="w-full text-xs font-bold text-emerald-700 hover:text-emerald-900 py-1">Gunakan PIN 6 digit</button>
+        <button type="button" id="toggleLoginMode" class="relative z-10 w-full min-h-10 cursor-pointer touch-manipulation select-none text-xs font-bold text-emerald-700 hover:text-emerald-900 active:text-emerald-950 py-2" aria-controls="pinLoginFields" aria-expanded="false">Gunakan PIN 6 digit</button>
       </form>
     </div>
   </div>
@@ -744,15 +744,38 @@
     function toggleLoginMode() {
       rmmsLoginMode = rmmsLoginMode === 'password' ? 'pin' : 'password';
       var pinMode = rmmsLoginMode === 'pin';
-      document.getElementById('passwordLoginFields').classList.toggle('hidden', pinMode);
-      document.getElementById('pinLoginFields').classList.toggle('hidden', !pinMode);
-      document.getElementById('loginPassword').required = !pinMode;
-      document.getElementById('loginPin').required = pinMode;
-      document.getElementById('loginPassword').value = '';
-      document.getElementById('loginPin').value = '';
+      var passwordFields = document.getElementById('passwordLoginFields');
+      var pinFields = document.getElementById('pinLoginFields');
+      var passwordInput = document.getElementById('loginPassword');
+      var pinInput = document.getElementById('loginPin');
+      var toggleButton = document.getElementById('toggleLoginMode');
+
+      passwordFields.classList.toggle('hidden', pinMode);
+      pinFields.classList.toggle('hidden', !pinMode);
+      passwordInput.required = !pinMode;
+      pinInput.required = pinMode;
+      passwordInput.value = '';
+      pinInput.value = '';
       document.getElementById('loginSubmitLabel').textContent = pinMode ? 'Masuk dengan PIN' : 'Masuk ke Sistem RMMS';
-      document.getElementById('toggleLoginMode').textContent = pinMode ? 'Kembali ke username & password' : 'Gunakan PIN 6 digit';
+      toggleButton.textContent = pinMode ? 'Kembali ke username & password' : 'Gunakan PIN 6 digit';
+      toggleButton.setAttribute('aria-expanded', pinMode ? 'true' : 'false');
+
+      // Fokus dipindahkan setelah field PIN terlihat agar siap langsung diketik.
+      if (pinMode) window.setTimeout(function() { pinInput.focus(); }, 0);
+      else window.setTimeout(function() { passwordInput.focus(); }, 0);
     }
+
+    // Listener langsung lebih andal daripada inline onclick pada Web App GAS/iframe.
+    (function bindLoginModeToggle() {
+      var button = document.getElementById('toggleLoginMode');
+      if (!button || button.dataset.bound === 'true') return;
+      button.dataset.bound = 'true';
+      button.addEventListener('click', function(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleLoginMode();
+      }, false);
+    })();
 
     function forceRedirectToLogin(reason) {
       try { localStorage.removeItem(SESSION_STORAGE_KEY); } catch (e) {}
