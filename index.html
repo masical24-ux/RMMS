@@ -425,10 +425,10 @@
       { id: 'marketplace', label: 'Integrasi Marketplace', icon: 'store', group: 'PENJUALAN', badge: 'LIVE', roles: ['OWNER', 'ADMIN', 'KASIR'] },
       { id: 'customers', label: 'Data Pelanggan', icon: 'users', group: 'MASTER DATA', roles: ['OWNER', 'ADMIN', 'KASIR'] },
       { id: 'suppliers', label: 'Supplier / Petani', icon: 'tractor', group: 'MASTER DATA', roles: ['OWNER', 'ADMIN'] },
-      { id: 'finance', label: 'Keuangan (Kas/Bank)', icon: 'landmark', group: 'KEUANGAN', roles: ['OWNER', 'ADMIN', 'KASIR'] },
+      { id: 'finance', label: 'Keuangan (Kas/Bank)', icon: 'landmark', group: 'KEUANGAN', roles: ['OWNER', 'ADMIN'] },
       { id: 'receivables', label: 'Piutang Pelanggan', icon: 'arrow-down-left', group: 'KEUANGAN', roles: ['OWNER', 'ADMIN', 'KASIR'] },
       { id: 'payables', label: 'Utang Supplier', icon: 'arrow-up-right', group: 'KEUANGAN', roles: ['OWNER', 'ADMIN'] },
-      { id: 'expenses', label: 'Biaya Operasional', icon: 'receipt', group: 'KEUANGAN', roles: ['OWNER', 'ADMIN', 'KASIR'] },
+      { id: 'expenses', label: 'Biaya Operasional', icon: 'receipt', group: 'KEUANGAN', roles: ['OWNER', 'ADMIN'] },
       { id: 'reports_pnl', label: 'Laporan Laba Rugi', icon: 'bar-chart-3', group: 'LAPORAN', roles: ['OWNER', 'ADMIN'] },
       { id: 'reports_prod', label: 'Laporan Produksi', icon: 'file-spreadsheet', group: 'LAPORAN', roles: ['OWNER', 'ADMIN', 'OPERATOR_PRODUKSI'] },
       { id: 'settings', label: 'Pengaturan & Backup', icon: 'settings', group: 'SISTEM', roles: ['OWNER', 'ADMIN'] }
@@ -2940,6 +2940,8 @@
     }
 
     function renderUserManagementSection(users) {
+      // Manajemen akun adalah wewenang eksklusif OWNER.
+      if (!appState.currentUser || String(appState.currentUser.role).toUpperCase() !== 'OWNER') return '';
       var uq = (appState.userFilter.query || '').toLowerCase();
       var uStatus = appState.userFilter.status || 'ALL';
       var activeCount = users.filter(function(u) { return u.active; }).length;
