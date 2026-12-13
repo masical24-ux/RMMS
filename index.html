@@ -1946,8 +1946,25 @@
 
     function openProductionModal() {
       var d = appState.data;
-      var gabahProds = d.products.filter(function(p) { return p.category === 'GABAH'; });
-      var berasProds = d.products.filter(function(p) { return p.category === 'BERAS'; });
+      var isActiveProduct = function(p) {
+        return p.isActive !== false && String(p.status || '').toUpperCase() !== 'INACTIVE';
+      };
+      var gabahProds = d.products.filter(function(p) {
+        var type = String(p.productType || '').toUpperCase();
+        var category = String(p.category || '').toUpperCase();
+        var name = String(p.name || '').toUpperCase();
+        var sku = String(p.sku || '').toUpperCase();
+        return isActiveProduct(p) && (p.isGabah === true || type === 'GABAH' ||
+          category === 'GABAH' || (category === 'BAHAN_BAKU' &&
+          (name.indexOf('GABAH') !== -1 || sku.indexOf('GBH') === 0)));
+      });
+      var berasProds = d.products.filter(function(p) {
+        var type = String(p.productType || '').toUpperCase();
+        var category = String(p.category || '').toUpperCase();
+        var name = String(p.name || '').toUpperCase();
+        return isActiveProduct(p) && (type === 'BERAS' || category === 'BERAS' ||
+          (category === 'PRODUK_UTAMA' && name.indexOf('BERAS') !== -1));
+      });
       openModal({
         title: 'Input Batch Produksi / Penggilingan Padi',
         subtitle: 'Otomatis menghitung Rendemen, Susut, Alokasi HPP & memperbarui Stok di Google Sheets',
@@ -2000,8 +2017,17 @@
       var berasProdId = document.getElementById('prdBerasProd').value;
       var gabahProd = getProductById(inputProdId);
       var berasProd = getProductById(berasProdId);
-      var dedakProd = getProductById('PRD-0005');
-      var sekamProd = getProductById('PRD-0006');
+      var allProducts = (appState.data && appState.data.products) || [];
+      var dedakProd = allProducts.find(function(p) {
+        return String(p.productType || '').toUpperCase() === 'DEDAK' ||
+          String(p.category || '').toUpperCase() === 'DEDAK' ||
+          String(p.name || '').toUpperCase().indexOf('DEDAK') !== -1;
+      }) || { sellPrice: 0 };
+      var sekamProd = allProducts.find(function(p) {
+        return String(p.productType || '').toUpperCase() === 'SEKAM' ||
+          String(p.category || '').toUpperCase() === 'SEKAM' ||
+          String(p.name || '').toUpperCase().indexOf('SEKAM') !== -1;
+      }) || { sellPrice: 0 };
 
       var convCosts = (Number(document.getElementById('costLabor').value) || 0) +
         (Number(document.getElementById('costElec').value) || 0) +
@@ -2026,6 +2052,14 @@
 
     async function submitProductionForm() {
       var fd = new FormData(document.getElementById('prodForm'));
+      if (!fd.get('inputProductId')) {
+        showToast('error', 'Pilih bahan baku gabah terlebih dahulu.');
+        return;
+      }
+      if (!fd.get('berasProductId')) {
+        showToast('error', 'Pilih produk beras hasil penggilingan terlebih dahulu.');
+        return;
+      }
       var payload = {
         date: fd.get('date'),
         warehouseId: fd.get('warehouseId'),
