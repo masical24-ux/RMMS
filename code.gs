@@ -1959,10 +1959,28 @@ function _rmmsVoidPurchase_(data, user) {
   return _rmmsOk_(null, 'Pembelian ' + purId + ' berhasil dibatalkan.');
 }
 
+function _rmmsGetWarehouseIdByType_(warehouseType) {
+  var wantedType = String(warehouseType || '').trim().toUpperCase();
+  var warehouses = _rmmsReadAll_('WAREHOUSES');
+  var found = warehouses.find(function(w) {
+    var type = String(_rmmsGetField_(w, ['warehouse_type', 'type', 'jenis_gudang']) || '').trim().toUpperCase();
+    var status = String(_rmmsGetField_(w, ['status']) || '').trim().toUpperCase();
+    var active = _rmmsGetField_(w, ['is_active', 'active']);
+    var isActive = active === '' || active === null || active === undefined
+      ? (!status || status === 'ACTIVE' || status === 'AKTIF')
+      : (active === true || String(active).trim() === '1' || String(active).trim().toUpperCase() === 'TRUE');
+    return type === wantedType && isActive;
+  });
+  return found ? String(_rmmsGetField_(found, ['warehouse_id', 'id']) || '').trim() : '';
+}
+
 function _rmmsCreateProduction_(data, user) {
   var inputProdId = String(data.inputProductId || '').trim();
   var berasProdId = String(data.berasProductId || '').trim();
-  var warehouseId = String(data.warehouseId || 'WH-0001');
+  var warehouseId = String(data.warehouseId || '').trim();
+  var outputWarehouseId = _rmmsGetWarehouseIdByType_('BERAS');
+  if (!warehouseId) return _rmmsErr_('Gudang asal gabah belum dipilih.');
+  if (!outputWarehouseId) return _rmmsErr_('Gudang hasil produksi dengan tipe BERAS belum tersedia atau tidak aktif.');
   var dateStr = String(data.date || _rmmsTodayStr_()).slice(0, 10);
 
   var gabahInput = Number(data.gabahInput) || 0;
@@ -2064,7 +2082,7 @@ function _rmmsCreateProduction_(data, user) {
       refType: 'PRODUCTION',
       refId: batchId,
       productId: berasProdId,
-      warehouseId: 'WH-0002',
+      warehouseId: outputWarehouseId,
       qtyDelta: berasQty,
       unitCost: berasHpp,
       note: 'Hasil Beras Giling ' + batchId
@@ -2085,7 +2103,7 @@ function _rmmsCreateProduction_(data, user) {
       refType: 'PRODUCTION',
       refId: batchId,
       productId: dedakProd.product_id,
-      warehouseId: 'WH-0002',
+      warehouseId: outputWarehouseId,
       qtyDelta: dedakQty,
       unitCost: dedakHpp,
       note: 'Hasil Dedak Giling ' + batchId
@@ -2106,7 +2124,7 @@ function _rmmsCreateProduction_(data, user) {
       refType: 'PRODUCTION',
       refId: batchId,
       productId: sekamProd.product_id,
-      warehouseId: 'WH-0002',
+      warehouseId: outputWarehouseId,
       qtyDelta: sekamQty,
       unitCost: sekamHpp,
       note: 'Hasil Sekam Giling ' + batchId
