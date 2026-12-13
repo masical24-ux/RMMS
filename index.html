@@ -1688,7 +1688,11 @@
 
     function openPurchaseModal() {
       var d = appState.data;
-      var gabahProducts = d.products.filter(function(p) { return p.category === 'GABAH'; });
+      var gabahProducts = (d.products || []).filter(function(p) {
+        var type = String(p.productType || '').trim().toUpperCase();
+        var category = String(p.category || '').trim().toUpperCase();
+        return type === 'GABAH' || category === 'GABAH';
+      });
       openModal({
         title: 'Input Pembelian Gabah Baru',
         subtitle: 'Rumus: Netto = Bruto - Tara | Total = (Netto x Harga) - Potongan + Angkut + Bongkar',
