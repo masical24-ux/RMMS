@@ -740,13 +740,16 @@ function _rmmsBootstrap_(user) {
   var products = _rmmsReadAll_('PRODUCTS').map(function(p) {
     return {
       id: p.product_id,
-      sku: p.sku,
+      sku: p.sku || p.product_code || '',
       name: p.product_name,
-      category: String(p.category || '').toUpperCase(),
-      unit: p.unit || 'kg',
-      sellPrice: Number(p.sell_price) || 0,
-      avgCost: Number(p.avg_cost) || 0,
-      minStock: Number(p.min_stock) || 0
+      category: String(p.category || '').trim().toUpperCase(),
+      productType: String(p.product_type || '').trim().toUpperCase(),
+      status: String(p.status || '').trim().toUpperCase(),
+      isActive: String(p.is_active).trim().toUpperCase() === 'TRUE' || String(p.status || '').trim().toUpperCase() === 'ACTIVE',
+      unit: p.unit || p.base_unit || 'kg',
+      sellPrice: Number(p.sell_price || p.selling_price_per_kg || p.selling_price) || 0,
+      avgCost: Number(p.avg_cost || p.avg_cost_per_kg || p.current_hpp) || 0,
+      minStock: Number(p.min_stock || p.min_stock_kg) || 0
     };
   });
 
@@ -1781,7 +1784,17 @@ function _rmmsCreatePurchase_(data, user) {
 
   var purId = _rmmsNextId_('PURCHASES', 'purchase_id', 'PUR');
   var itemId = _rmmsNextId_('PURCHASE_ITEMS', 'item_id', 'PIT');
-  var productId = data.productId || 'PRD-0001';
+  var productId = String(data.productId || '').trim();
+  var purchaseProduct = _rmmsReadAll_('PRODUCTS').find(function(p) {
+    return String(p.product_id || '').trim() === productId;
+  });
+  if (!purchaseProduct) return _rmmsErr_('Jenis gabah tidak ditemukan pada master PRODUCTS.');
+  if (String(purchaseProduct.product_type || '').trim().toUpperCase() !== 'GABAH') {
+    return _rmmsErr_('Produk yang dipilih bukan jenis gabah. Pilih produk dengan product_type GABAH.');
+  }
+  var productStatus = String(purchaseProduct.status || '').trim().toUpperCase();
+  var productActive = String(purchaseProduct.is_active).trim().toUpperCase() === 'TRUE' || productStatus === 'ACTIVE';
+  if (!productActive) return _rmmsErr_('Jenis gabah sedang tidak aktif dan tidak dapat digunakan untuk pembelian.');
   var warehouseId = data.warehouseId || 'WH-0001';
 
   _rmmsAppendRow_('PURCHASES', {
