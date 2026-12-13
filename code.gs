@@ -10,6 +10,8 @@
 
 var RMMS_TOKEN_PREFIX = 'RMMS1.';
 var RMMS_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 hari
+// Cache baca hanya selama satu pemanggilan API; selalu direset pada gateway.
+var RMMS_REQUEST_READ_CACHE_ = {};
 
 var RMMS_SHEET_SCHEMAS = {
   USERS: ['user_id', 'username', 'full_name', 'role', 'password_hash', 'pin_hash', 'is_active', 'status', 'created_at', 'updated_at'],
@@ -58,6 +60,7 @@ function doGet(e) {
 function rmmsApiGateway(endpoint, payload, token) {
   var lock = LockService.getScriptLock();
   var hasLock = false;
+  RMMS_REQUEST_READ_CACHE_ = {};
   try {
     var writeOps = [
       'purchase.create', 'purchase.void', 'production.create',
@@ -70,12 +73,12 @@ function rmmsApiGateway(endpoint, payload, token) {
       'users.delete', 'auth.pin.set', 'system.resetDemo',
       'market.updateManual'
     ];
-    if (writeOps.indexOf(endpoint) !== -1) {
-      hasLock = lock.tryLock(15000);
-    }
-
     var ep = String(endpoint || '').trim();
     var data = payload || {};
+    if (writeOps.indexOf(ep) !== -1) {
+      hasLock = lock.tryLock(15000);
+      if (!hasLock) return _rmmsErr_('Server sedang memproses transaksi lain. Silakan coba kembali beberapa saat lagi.');
+    }
 
     // Public / Auth endpoints
     if (ep === 'system.ping') {
@@ -142,7 +145,7 @@ function rmmsApiGateway(endpoint, payload, token) {
         return _rmmsTransferInventory_(data, user);
 
       case 'finance.cashManual':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN', 'KASIR']);
+        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
         return _rmmsCashManual_(data, user);
 
       case 'finance.transfer':
@@ -158,7 +161,7 @@ function rmmsApiGateway(endpoint, payload, token) {
         return _rmmsPayPayable_(data, user);
 
       case 'expense.create':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN', 'KASIR']);
+        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
         return _rmmsCreateExpense_(data, user);
 
       case 'customer.save':
@@ -178,31 +181,31 @@ function rmmsApiGateway(endpoint, payload, token) {
         return _rmmsUpdateSettings_(data, user);
 
       case 'users.list':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
+        _rmmsRequireRole_(user, ['OWNER']);
         return _rmmsListUsers_(user);
 
       case 'users.create':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
+        _rmmsRequireRole_(user, ['OWNER']);
         return _rmmsCreateUser_(data, user);
 
       case 'users.update':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
+        _rmmsRequireRole_(user, ['OWNER']);
         return _rmmsUpdateUser_(data, user);
 
       case 'users.toggleActive':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
+        _rmmsRequireRole_(user, ['OWNER']);
         return _rmmsToggleUserActive_(data, user);
 
       case 'users.resetPassword':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
+        _rmmsRequireRole_(user, ['OWNER']);
         return _rmmsResetUserPassword_(data, user);
 
       case 'users.setPin':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
+        _rmmsRequireRole_(user, ['OWNER']);
         return _rmmsSetUserPinByAdmin_(data, user);
 
       case 'users.delete':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
+        _rmmsRequireRole_(user, ['OWNER']);
         return _rmmsDeleteUser_(data, user);
 
       case 'auth.pin.set':
@@ -221,6 +224,7 @@ function rmmsApiGateway(endpoint, payload, token) {
     if (hasLock) {
       try { lock.releaseLock(); } catch (e2) {}
     }
+    RMMS_REQUEST_READ_CACHE_ = {};
   }
 }
 
@@ -297,10 +301,17 @@ function _rmmsSanitizeCell_(val) {
 }
 
 function _rmmsReadAll_(sheetName) {
+  var cacheKey = String(sheetName || '').trim();
+  if (Object.prototype.hasOwnProperty.call(RMMS_REQUEST_READ_CACHE_, cacheKey)) {
+    return RMMS_REQUEST_READ_CACHE_[cacheKey].map(function(row) { return Object.assign({}, row); });
+  }
   var sheet = _rmmsEnsureSheet_(sheetName);
   var lastRow = sheet.getLastRow();
   var lastCol = sheet.getLastColumn();
-  if (lastRow < 2 || lastCol < 1) return [];
+  if (lastRow < 2 || lastCol < 1) {
+    RMMS_REQUEST_READ_CACHE_[cacheKey] = [];
+    return [];
+  }
   var values = sheet.getRange(1, 1, lastRow, lastCol).getValues();
   var headers = values[0].map(function(h) { return String(h || '').trim(); });
   var rows = [];
@@ -317,7 +328,8 @@ function _rmmsReadAll_(sheetName) {
     }
     if (!isEmpty) rows.push(obj);
   }
-  return rows;
+  RMMS_REQUEST_READ_CACHE_[cacheKey] = rows;
+  return rows.map(function(row) { return Object.assign({}, row); });
 }
 
 function _rmmsAppendRow_(sheetName, recordObj) {
@@ -329,6 +341,7 @@ function _rmmsAppendRow_(sheetName, recordObj) {
     return v === undefined || v === null ? '' : v;
   });
   sheet.appendRow(row);
+  delete RMMS_REQUEST_READ_CACHE_[String(sheetName || '').trim()];
 }
 
 function _rmmsUpdateRow_(sheetName, rowIndex, recordObj) {
@@ -343,6 +356,7 @@ function _rmmsUpdateRow_(sheetName, rowIndex, recordObj) {
     return current[idx];
   });
   sheet.getRange(rowIndex, 1, 1, lastCol).setValues([updated]);
+  delete RMMS_REQUEST_READ_CACHE_[String(sheetName || '').trim()];
 }
 
 function _rmmsNextId_(sheetName, idField, prefix) {
@@ -616,6 +630,19 @@ function _rmmsHandleLogin_(data) {
   }, 'Login berhasil.');
 }
 
+function _rmmsPinMatchesUser_(pin, userRow) {
+  var stored = String(userRow && userRow.pin_hash || '').trim();
+  if (!stored) return false;
+  if (stored === _rmmsHashWithSecret_(pin) || stored === pin) return true;
+  // Kompatibilitas PIN dari modul Auth.gs lama yang memakai pin_salt + pepper.
+  if (userRow.pin_salt && typeof _authPinHash_ === 'function') {
+    try {
+      if (stored === _authPinHash_(userRow.user_id, pin, String(userRow.pin_salt))) return true;
+    } catch (e) {}
+  }
+  return false;
+}
+
 function _rmmsHandlePinLogin_(data) {
   var username = String(data.username || '').trim().toLowerCase();
   var pin = String(data.pin || '').trim();
@@ -638,7 +665,7 @@ function _rmmsHandlePinLogin_(data) {
   if (!storedPin) {
     return _rmmsErr_('PIN belum diaktifkan untuk akun ini. Silakan login dengan password lalu aktifkan PIN.');
   }
-  var validPin = (storedPin === _rmmsHashWithSecret_(pin)) || (storedPin === pin);
+  var validPin = _rmmsPinMatchesUser_(pin, userRow);
   if (!validPin) {
     return _rmmsErr_('PIN 6 digit tidak sesuai.');
   }
@@ -1007,8 +1034,20 @@ function _rmmsBootstrap_(user) {
     };
   });
 
+  // Data keuangan hanya disediakan untuk OWNER dan ADMIN. Kasir tetap
+  // menerima akun kas tanpa saldo untuk kebutuhan pencatatan POS.
+  var canViewFinance = ['OWNER', 'ADMIN'].indexOf(String(user.role || '').toUpperCase()) !== -1;
+  if (!canViewFinance) {
+    accounts = accounts.filter(function(a) { return a.type === 'KAS'; }).map(function(a) {
+      return { id: a.id, name: a.name, type: a.type, bankName: '', accountNumber: '', balance: 0 };
+    });
+    expenses = [];
+    journals = [];
+    cashLedger = [];
+  }
+
   var usersList = [];
-  if (user.role === 'OWNER' || user.role === 'ADMIN') {
+  if (user.role === 'OWNER') {
     usersList = _rmmsReadAll_('USERS').map(function(u) {
       return {
         id: u.user_id,
@@ -1591,6 +1630,7 @@ function _rmmsDeleteUser_(data, user) {
 
   var sheet = _rmmsEnsureSheet_('USERS');
   sheet.deleteRow(target._rowIndex);
+  delete RMMS_REQUEST_READ_CACHE_['USERS'];
   SpreadsheetApp.flush();
 
   _rmmsLogAudit_(user, 'USERS', 'DELETE', 'Menghapus akun permanen @' + target.username);
