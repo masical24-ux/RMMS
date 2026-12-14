@@ -897,49 +897,101 @@ function _rmmsBootstrap_(user) {
     };
   });
 
+  // Membaca data produksi format baru dan format legacy secara bersamaan.
+  // Tidak mengubah data sumber di Google Sheets.
   var prodOutputs = _rmmsReadAll_('PRODUCTION_OUTPUTS');
   var prodCosts = _rmmsReadAll_('PRODUCTION_COSTS');
   var costHistory = [];
+
+  function _rmmsLegacyOutputType_(outputRow) {
+    var rawType = String(_rmmsGetField_(outputRow, ['output_type', 'outputType', 'jenis_output', 'output_category']) || '').trim().toUpperCase();
+    if (rawType.indexOf('BERAS') !== -1) return 'BERAS';
+    if (rawType.indexOf('DEDAK') !== -1) return 'DEDAK';
+    if (rawType.indexOf('SEKAM') !== -1) return 'SEKAM';
+
+    var productId = String(_rmmsGetField_(outputRow, ['product_id', 'output_product_id', 'produk_id']) || '');
+    var product = products.find(function(p) { return String(p.id || '') === productId; });
+    var identity = product ? String((product.category || '') + ' ' + (product.name || '')).toUpperCase() : '';
+    if (identity.indexOf('BERAS') !== -1) return 'BERAS';
+    if (identity.indexOf('DEDAK') !== -1) return 'DEDAK';
+    if (identity.indexOf('SEKAM') !== -1) return 'SEKAM';
+    return '';
+  }
+
   var productions = _rmmsReadAll_('PRODUCTIONS').reverse().map(function(b) {
-    var outs = prodOutputs.filter(function(o) { return o.production_id === b.production_id; });
-    var bOut = outs.find(function(o) { return String(o.output_type).toUpperCase() === 'BERAS'; }) || { product_id: 'PRD-0003', qty_kg: 0, yield_pct: 0, hpp_per_kg: 0 };
-    var dOut = outs.find(function(o) { return String(o.output_type).toUpperCase() === 'DEDAK'; }) || { product_id: 'PRD-0005', qty_kg: 0, yield_pct: 0, hpp_per_kg: 0 };
-    var sOut = outs.find(function(o) { return String(o.output_type).toUpperCase() === 'SEKAM'; }) || { product_id: 'PRD-0006', qty_kg: 0, yield_pct: 0, hpp_per_kg: 0 };
+    var batchId = String(_rmmsGetField_(b, ['production_id', 'batch_id', 'productionId']) || '');
+    var outs = prodOutputs.filter(function(o) {
+      return String(_rmmsGetField_(o, ['production_id', 'batch_id', 'productionId']) || '') === batchId;
+    });
+
+    function findOutput(type, fallbackProductId) {
+      var row = outs.find(function(o) { return _rmmsLegacyOutputType_(o) === type; });
+      if (!row) return { product_id: fallbackProductId, qty_kg: 0, yield_pct: 0, hpp_per_kg: 0, allocated_cost: 0 };
+      return {
+        product_id: _rmmsGetField_(row, ['product_id', 'output_product_id', 'produk_id']) || fallbackProductId,
+        qty_kg: Number(_rmmsGetField_(row, ['qty_kg', 'output_qty', 'quantity', 'qty', 'berat_kg'])) || 0,
+        yield_pct: Number(_rmmsGetField_(row, ['yield_pct', 'yield_percent', 'rendemen_pct'])) || 0,
+        hpp_per_kg: Number(_rmmsGetField_(row, ['hpp_per_kg', 'unit_hpp', 'cost_per_kg'])) || 0,
+        allocated_cost: Number(_rmmsGetField_(row, ['allocated_cost', 'total_cost', 'cost_allocated'])) || 0
+      };
+    }
+
+    var bOut = findOutput('BERAS', 'PRD-0003');
+    var dOut = findOutput('DEDAK', 'PRD-0005');
+    var sOut = findOutput('SEKAM', 'PRD-0006');
 
     var costsObj = { labor: 0, electricity: 0, fuel: 0, machine: 0, drying: 0, other: 0 };
-    prodCosts.filter(function(c) { return c.production_id === b.production_id; }).forEach(function(c) {
-      var k = String(c.cost_type || '').toLowerCase();
-      if (costsObj.hasOwnProperty(k)) costsObj[k] += Number(c.amount) || 0;
-      else costsObj.other += Number(c.amount) || 0;
+    prodCosts.filter(function(c) {
+      return String(_rmmsGetField_(c, ['production_id', 'batch_id', 'productionId']) || '') === batchId;
+    }).forEach(function(c) {
+      var k = String(_rmmsGetField_(c, ['cost_type', 'cost_category', 'category']) || '').toLowerCase();
+      var amount = Number(_rmmsGetField_(c, ['amount', 'cost_amount', 'total_amount'])) || 0;
+      if (k === 'labor' || k.indexOf('TENAGA') !== -1 || k.indexOf('UPAH') !== -1) costsObj.labor += amount;
+      else if (k === 'electricity' || k.indexOf('LISTRIK') !== -1) costsObj.electricity += amount;
+      else if (k === 'fuel' || k.indexOf('SOLAR') !== -1 || k.indexOf('BBM') !== -1) costsObj.fuel += amount;
+      else if (k === 'machine' || k.indexOf('MESIN') !== -1 || k.indexOf('PERAWATAN') !== -1) costsObj.machine += amount;
+      else if (k === 'drying' || k.indexOf('PENGERING') !== -1) costsObj.drying += amount;
+      else costsObj.other += amount;
     });
 
     var prodObj = products.find(function(p) { return p.id === bOut.product_id; }) || { sellPrice: 0 };
     var hppKg = Number(bOut.hpp_per_kg) || 0;
     if (hppKg > 0) {
       costHistory.push({
-        id: 'CH-' + b.production_id,
-        date: String(b.production_date || '').slice(0, 10),
-        batchId: b.production_id,
+        id: 'CH-' + batchId,
+        date: String(_rmmsGetField_(b, ['production_date', 'date', 'tanggal_produksi']) || '').slice(0, 10),
+        batchId: batchId,
         productId: bOut.product_id,
         hppPerKg: hppKg,
         hppPerKarung: hppKg * 50,
         sellPrice: prodObj.sellPrice,
         marginPct: prodObj.sellPrice > 0 ? ((prodObj.sellPrice - hppKg) / prodObj.sellPrice) * 100 : 0,
-        method: b.costing_method || 'RELATIVE_SALES_VALUE'
+        method: _rmmsGetField_(b, ['costing_method', 'metode_hpp']) || 'RELATIVE_SALES_VALUE'
       });
     }
 
-    var inputQty = Number(b.input_qty) || 0;
+    var inputQty = Number(_rmmsGetField_(b, ['input_qty', 'input_grain_kg', 'gabah_input', 'raw_qty'])) || 0;
+    var totalOutput = Number(_rmmsGetField_(b, ['total_output_qty', 'total_output_kg', 'total_output', 'output_total_kg'])) || 0;
+    var shrinkage = Number(_rmmsGetField_(b, ['shrinkage_qty', 'shrinkage_kg', 'susut_kg'])) || Math.max(0, inputQty - totalOutput);
+    var inputTotalCost = Number(_rmmsGetField_(b, ['input_total_cost', 'raw_material_cost', 'material_cost'])) || 0;
+    var conversionCost = Number(_rmmsGetField_(b, ['total_conversion_cost', 'processing_cost', 'conversion_cost'])) || 0;
+    var totalProductionCost = Number(_rmmsGetField_(b, ['total_production_cost', 'production_cost_total'])) || (inputTotalCost + conversionCost);
+    var berasYield = Number(_rmmsGetField_(b, ['yield_beras_pct', 'yield_percent', 'yield_pct', 'rendemen'])) ||
+      (inputQty > 0 ? (Number(bOut.qty_kg) / inputQty) * 100 : 0);
+    var shrinkPct = Number(_rmmsGetField_(b, ['shrinkage_pct', 'shrinkage_percent', 'susut_pct'])) ||
+      (inputQty > 0 ? (shrinkage / inputQty) * 100 : 0);
+
     return {
-      id: b.production_id,
-      date: String(b.production_date || '').slice(0, 10),
-      warehouseId: b.warehouse_id || 'WH-0001',
-      inputProductId: b.input_product_id,
+      id: batchId,
+      date: String(_rmmsGetField_(b, ['production_date', 'date', 'tanggal_produksi']) || '').slice(0, 10),
+      warehouseId: _rmmsGetField_(b, ['warehouse_id', 'source_warehouse_id', 'warehouseId']) || 'WH-0001',
+      inputProductId: _rmmsGetField_(b, ['input_product_id', 'raw_product_id', 'product_id']),
       gabahInput: inputQty,
-      gabahCostPerKg: Number(b.input_unit_cost) || 0,
-      gabahTotalCost: Number(b.input_total_cost) || 0,
+      gabahCostPerKg: Number(_rmmsGetField_(b, ['input_unit_cost', 'raw_material_unit_cost', 'unit_cost'])) || 0,
+      gabahTotalCost: inputTotalCost,
       costs: costsObj,
-      totalProductionCost: Number(b.total_production_cost) || 0,
+      totalConversionCost: conversionCost,
+      totalProductionCost: totalProductionCost,
       outputs: {
         berasProductId: bOut.product_id,
         berasQty: Number(bOut.qty_kg) || 0,
@@ -948,18 +1000,18 @@ function _rmmsBootstrap_(user) {
         sekamProductId: sOut.product_id || 'PRD-0006',
         sekamQty: Number(sOut.qty_kg) || 0
       },
-      totalOutput: Number(b.total_output_qty) || 0,
-      shrinkageQty: Number(b.shrinkage_qty) || 0,
-      yieldBeras: Number(b.yield_beras_pct) || (inputQty > 0 ? (Number(bOut.qty_kg) / inputQty) * 100 : 0),
+      totalOutput: totalOutput || (Number(bOut.qty_kg) + Number(dOut.qty_kg) + Number(sOut.qty_kg)),
+      shrinkageQty: shrinkage,
+      yieldBeras: berasYield,
       yieldDedak: Number(dOut.yield_pct) || (inputQty > 0 ? (Number(dOut.qty_kg) / inputQty) * 100 : 0),
       yieldSekam: Number(sOut.yield_pct) || (inputQty > 0 ? (Number(sOut.qty_kg) / inputQty) * 100 : 0),
-      shrinkagePct: Number(b.shrinkage_pct) || 0,
+      shrinkagePct: shrinkPct,
       costAllocation: {
         berasHpp: Number(bOut.hpp_per_kg) || 0,
         dedakHpp: Number(dOut.hpp_per_kg) || 0,
         sekamHpp: Number(sOut.hpp_per_kg) || 0
       },
-      status: b.status || 'POSTED'
+      status: _rmmsGetField_(b, ['status', 'production_status']) || 'POSTED'
     };
   });
 
