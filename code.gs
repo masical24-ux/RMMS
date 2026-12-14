@@ -929,7 +929,7 @@ function _rmmsBootstrap_(user) {
       if (!row) return { product_id: fallbackProductId, qty_kg: 0, yield_pct: 0, hpp_per_kg: 0, allocated_cost: 0 };
       return {
         product_id: _rmmsGetField_(row, ['product_id', 'output_product_id', 'produk_id']) || fallbackProductId,
-        qty_kg: Number(_rmmsGetField_(row, ['qty_kg', 'output_qty', 'quantity', 'qty', 'berat_kg'])) || 0,
+        qty_kg: Number(_rmmsGetField_(row, ['qty_kg', 'output_kg', 'output_qty', 'quantity', 'qty', 'berat_kg'])) || 0,
         yield_pct: Number(_rmmsGetField_(row, ['yield_pct', 'yield_percent', 'rendemen_pct'])) || 0,
         hpp_per_kg: Number(_rmmsGetField_(row, ['hpp_per_kg', 'unit_hpp', 'cost_per_kg'])) || 0,
         allocated_cost: Number(_rmmsGetField_(row, ['allocated_cost', 'total_cost', 'cost_allocated'])) || 0
@@ -939,6 +939,11 @@ function _rmmsBootstrap_(user) {
     var bOut = findOutput('BERAS', 'PRD-0003');
     var dOut = findOutput('DEDAK', 'PRD-0005');
     var sOut = findOutput('SEKAM', 'PRD-0006');
+    var unidentifiedOutputQty = outs.filter(function(o) {
+      return !_rmmsLegacyOutputType_(o);
+    }).reduce(function(sum, o) {
+      return sum + (Number(_rmmsGetField_(o, ['qty_kg', 'output_kg', 'output_qty', 'quantity', 'qty', 'berat_kg'])) || 0);
+    }, 0);
 
     var costsObj = { labor: 0, electricity: 0, fuel: 0, machine: 0, drying: 0, other: 0 };
     prodCosts.filter(function(c) {
@@ -998,7 +1003,8 @@ function _rmmsBootstrap_(user) {
         dedakProductId: dOut.product_id || 'PRD-0005',
         dedakQty: Number(dOut.qty_kg) || 0,
         sekamProductId: sOut.product_id || 'PRD-0006',
-        sekamQty: Number(sOut.qty_kg) || 0
+        sekamQty: Number(sOut.qty_kg) || 0,
+        unidentifiedQty: unidentifiedOutputQty
       },
       totalOutput: totalOutput || (Number(bOut.qty_kg) + Number(dOut.qty_kg) + Number(sOut.qty_kg)),
       shrinkageQty: shrinkage,
