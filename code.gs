@@ -211,6 +211,10 @@ function rmmsApiGateway(endpoint, payload, token) {
       case 'auth.pin.set':
         return _rmmsSetOwnPin_(data, user);
 
+      case 'system.export':
+        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
+        return _rmmsExportDatabase_(user);
+
       case 'system.resetDemo':
         _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
         return _rmmsResetDemoData_(user);
@@ -2946,6 +2950,36 @@ function _rmmsUpdateSettings_(updatesMap, user) {
   SpreadsheetApp.flush();
   _rmmsLogAudit_(user, 'SETTINGS', 'UPDATE', 'Memperbarui pengaturan sistem');
   return _rmmsOk_(null, 'Pengaturan berhasil disimpan ke Google Sheets.');
+}
+
+function _rmmsExportDatabase_(user) {
+  var tableNames = [
+    'SETTINGS', 'WAREHOUSES', 'PRODUCTS', 'STOCKS', 'STOCK_LEDGER',
+    'SUPPLIERS', 'CUSTOMERS', 'CASH_BANK', 'PURCHASES', 'PURCHASE_ITEMS',
+    'PRODUCTIONS', 'PRODUCTION_OUTPUTS', 'PRODUCTION_COSTS',
+    'SALES', 'SALES_ITEMS', 'RECEIVABLES', 'RECEIVABLE_PAYMENTS',
+    'PAYABLES', 'PAYABLE_PAYMENTS', 'EXPENSES', 'JOURNAL_ENTRIES',
+    'MARKETPLACE_SETTINGS', 'MARKETPLACE_ORDERS', 'MARKET_PRICES_DAILY',
+    'AUDIT_LOGS', 'IMPORT_HISTORY'
+  ];
+  var tables = {};
+  for (var i = 0; i < tableNames.length; i++) {
+    var name = tableNames[i];
+    tables[name] = _rmmsReadAll_(name).map(function(row) {
+      var clean = {};
+      Object.keys(row).forEach(function(key) {
+        if (key !== '_rowIndex') clean[key] = row[key];
+      });
+      return clean;
+    });
+  }
+  _rmmsLogAudit_(user, 'SYSTEM', 'EXPORT', 'Backup database lengkap diekspor (' + tableNames.length + ' tabel operasional)');
+  return _rmmsOk_({
+    exportedAt: _rmmsNowStr_(),
+    version: '3.5-FINAL',
+    tables: tables,
+    excludedTables: ['USERS', 'SESSIONS']
+  }, 'Data operasional berhasil disiapkan untuk backup lengkap. Data autentikasi rahasia tidak disertakan.');
 }
 
 function _rmmsResetDemoData_(user) {
