@@ -1941,8 +1941,10 @@ function _rmmsCreatePurchase_(data, user) {
   }
 
   var suppliers = _rmmsReadAll_('SUPPLIERS');
-  var sup = suppliers.find(function(s) { return s.supplier_id === data.supplierId; }) || suppliers[0];
-  if (!sup) return _rmmsErr_('Data supplier tidak ditemukan.');
+  var sup = data.supplierId
+    ? suppliers.find(function(s) { return s.supplier_id === data.supplierId; })
+    : suppliers[0];
+  if (!sup) return _rmmsErr_('Data supplier tidak ditemukan atau ID supplier tidak valid.');
   if (!_rmmsIsActiveFlag_(sup.is_active)) return _rmmsErr_('Supplier tidak aktif dan tidak dapat digunakan untuk pembelian.');
 
   var subtotal = netto * pricePerKg;
@@ -2154,6 +2156,8 @@ function _rmmsCreateProduction_(data, user) {
   var warehouseId = String(data.warehouseId || '').trim();
   var outputWarehouseId = _rmmsGetWarehouseIdByType_('BERAS');
   if (!warehouseId) return _rmmsErr_('Gudang asal gabah belum dipilih.');
+  var sourceWarehouse = _rmmsReadAll_('WAREHOUSES').find(function(w) { return String(w.warehouse_id) === warehouseId; });
+  if (!sourceWarehouse || !_rmmsIsActiveFlag_(sourceWarehouse.is_active)) return _rmmsErr_('Gudang asal gabah tidak ditemukan atau tidak aktif.');
   if (!outputWarehouseId) return _rmmsErr_('Gudang hasil produksi dengan tipe BERAS belum tersedia atau tidak aktif.');
   var dateStr = String(data.date || _rmmsTodayStr_()).slice(0, 10);
 
@@ -2383,11 +2387,22 @@ function _rmmsCreateSale_(data, user) {
   var stocks = _rmmsReadAll_('STOCKS');
   var customers = _rmmsReadAll_('CUSTOMERS');
 
-  var cust = customers.find(function(c) { return c.customer_id === data.customerId; }) || customers[0];
-  var customerId = cust ? cust.customer_id : 'CST-0001';
+  var cust = data.customerId
+    ? customers.find(function(c) { return c.customer_id === data.customerId; })
+    : (customers.find(function(c) { return c.customer_id === 'CST-0001'; }) || customers[0]);
+  if (!cust) return _rmmsErr_('Data pelanggan tidak ditemukan atau ID pelanggan tidak valid.');
+  if (!_rmmsIsActiveFlag_(cust.is_active)) return _rmmsErr_('Pelanggan tidak aktif dan tidak dapat digunakan untuk penjualan.');
+  var customerId = cust.customer_id;
   var customerName = data.customerName || (cust ? cust.customer_name : 'Pelanggan Umum');
   var channel = String(data.channel || 'OFFLINE').toUpperCase();
-  var mpOrderNo = String(data.marketplaceOrderNo || '');
+  var mpOrderNo = String(data.marketplaceOrderNo || '').trim();
+  if (['OFFLINE', 'SHOPEE', 'TOKOPEDIA', 'TIKTOK', 'LAZADA'].indexOf(channel) === -1) return _rmmsErr_('Channel penjualan tidak dikenal.');
+  if (channel !== 'OFFLINE' && mpOrderNo) {
+    var duplicateOrder = _rmmsReadAll_('SALES').find(function(existing) {
+      return String(existing.channel || '').toUpperCase() === channel && String(existing.marketplace_order_no || '').trim() === mpOrderNo && String(existing.status || '').toUpperCase() === 'POSTED';
+    });
+    if (duplicateOrder) return _rmmsErr_('Nomor pesanan marketplace tersebut sudah pernah dicatat pada invoice ' + duplicateOrder.sale_id + '.');
+  }
   var dateStr = String(data.date || _rmmsTodayStr_()).slice(0, 10);
   var discount = Number(data.discount) || 0;
   var mpFee = Number(data.marketplaceFee) || 0;
@@ -2407,6 +2422,7 @@ function _rmmsCreateSale_(data, user) {
 
     var prod = products.find(function(p) { return p.product_id === it.productId; });
     if (!prod) return _rmmsErr_('Produk tidak ditemukan: ' + it.productId);
+    if (!_rmmsIsProductActive_(prod)) return _rmmsErr_('Produk ' + prod.product_name + ' sedang tidak aktif dan tidak dapat dijual.');
 
     var productStocks = stocks.filter(function(s) { return s.product_id === prod.product_id; });
     var available = 0;
