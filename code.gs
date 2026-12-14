@@ -1872,6 +1872,19 @@ function _rmmsAdjustCashAndJournal_(params, user) {
   });
 }
 
+function _rmmsCashMovementError_(accountId, amount, direction) {
+  var accounts = _rmmsReadAll_('CASH_BANK');
+  var account = accounts.find(function(a) { return String(a.account_id) === String(accountId); });
+  if (!account) return 'Akun kas/bank tidak ditemukan: ' + String(accountId || '(kosong)');
+  var amt = Number(amount) || 0;
+  if (amt <= 0) return '';
+  if (String(direction || '').toUpperCase() === 'OUT') {
+    var balance = Number(account.balance) || 0;
+    if (amt > balance + 0.000001) return 'Saldo akun ' + account.account_name + ' tidak mencukupi. Saldo saat ini Rp ' + balance + '.';
+  }
+  return '';
+}
+
 function _rmmsCreatePurchase_(data, user) {
   var bruto = Number(data.bruto || data.grossWeight) || 0;
   var tara = Number(data.tara || data.tareWeight) || 0;
@@ -1909,6 +1922,11 @@ function _rmmsCreatePurchase_(data, user) {
   }
   if (!_rmmsIsProductActive_(purchaseProduct)) {
     return _rmmsErr_('Jenis gabah sedang tidak aktif dan tidak dapat digunakan untuk pembelian.');
+  }
+  if (paymentMethod !== 'KREDIT') {
+    var purchaseAccountId = paymentMethod === 'TRANSFER' ? 'ACC-0002' : 'ACC-0001';
+    var purchaseCashError = _rmmsCashMovementError_(purchaseAccountId, totalAmount, 'OUT');
+    if (purchaseCashError) return _rmmsErr_(purchaseCashError);
   }
   var warehouseId = data.warehouseId || 'WH-0001';
 
@@ -2399,6 +2417,11 @@ function _rmmsCreateSale_(data, user) {
     }
   }
 
+  var saleAccountId = (payMethod === 'TRANSFER' || channel !== 'OFFLINE') ? 'ACC-0002' : 'ACC-0001';
+  if (paidAmount > 0) {
+    var saleCashError = _rmmsCashMovementError_(saleAccountId, paidAmount, 'IN');
+    if (saleCashError) return _rmmsErr_(saleCashError);
+  }
   var remaining = totalAmount - paidAmount;
   if (channel === 'OFFLINE' && remaining > 0) {
     if (cust) {
@@ -2420,9 +2443,8 @@ function _rmmsCreateSale_(data, user) {
   }
 
   if (paidAmount > 0) {
-    var accId = (payMethod === 'TRANSFER' || channel !== 'OFFLINE') ? 'ACC-0002' : 'ACC-0001';
     _rmmsAdjustCashAndJournal_({
-      accountId: accId,
+      accountId: saleAccountId,
       direction: 'IN',
       date: dateStr,
       refType: channel === 'OFFLINE' ? 'SALE' : 'MARKETPLACE',
@@ -2559,6 +2581,9 @@ function _rmmsCashManual_(data, user) {
   var dir = String(data.direction || data.mode || 'IN').toUpperCase();
   var amt = Number(data.amount) || 0;
   if (amt <= 0) return _rmmsErr_('Nominal harus lebih besar dari 0.');
+  if (dir !== 'IN' && dir !== 'OUT') return _rmmsErr_('Arah mutasi harus IN atau OUT.');
+  var cashError = _rmmsCashMovementError_(accId, amt, dir);
+  if (cashError) return _rmmsErr_(cashError);
   var ref = _rmmsNextId_('JOURNAL_ENTRIES', 'ref_id', 'MUT');
   _rmmsAdjustCashAndJournal_({
     accountId: accId,
@@ -2581,6 +2606,10 @@ function _rmmsCashTransfer_(data, user) {
   if (!fromAcc || !toAcc || fromAcc === toAcc || amt <= 0) {
     return _rmmsErr_('Akun asal, akun tujuan, dan nominal transfer harus valid.');
   }
+  var fromCashError = _rmmsCashMovementError_(fromAcc, amt, 'OUT');
+  if (fromCashError) return _rmmsErr_(fromCashError);
+  var toCashError = _rmmsCashMovementError_(toAcc, amt, 'IN');
+  if (toCashError) return _rmmsErr_(toCashError);
   var ref = _rmmsNextId_('JOURNAL_ENTRIES', 'ref_id', 'TRF');
   _rmmsAdjustCashAndJournal_({ accountId: fromAcc, direction: 'OUT', date: _rmmsTodayStr_(), refType: 'TRANSFER_OUT', refId: ref, amount: amt, note: 'Transfer ke ' + toAcc + ': ' + (data.note || '') }, user);
   _rmmsAdjustCashAndJournal_({ accountId: toAcc, direction: 'IN', date: _rmmsTodayStr_(), refType: 'TRANSFER_IN', refId: ref, amount: amt, note: 'Transfer dari ' + fromAcc + ': ' + (data.note || '') }, user);
@@ -2601,6 +2630,8 @@ function _rmmsPayReceivable_(data, user) {
   var outstandingReceivable = Math.max(0, Number(r.balance) || ((Number(r.total_amount) || 0) - (Number(r.paid_amount) || 0)));
   if (amt > outstandingReceivable + 0.000001) return _rmmsErr_('Nominal pembayaran melebihi sisa piutang Rp ' + outstandingReceivable + '.');
 
+  var cashError = _rmmsCashMovementError_(accId, amt, 'IN');
+  if (cashError) return _rmmsErr_(cashError);
   var newPaid = (Number(r.paid_amount) || 0) + amt;
   var newBal = Math.max(0, (Number(r.total_amount) || 0) - newPaid);
   var status = newBal === 0 ? 'LUNAS' : 'SEBAGIAN';
@@ -2657,6 +2688,8 @@ function _rmmsPayPayable_(data, user) {
   var outstandingPayable = Math.max(0, Number(p.balance) || ((Number(p.total_amount) || 0) - (Number(p.paid_amount) || 0)));
   if (amt > outstandingPayable + 0.000001) return _rmmsErr_('Nominal pembayaran melebihi sisa utang Rp ' + outstandingPayable + '.');
 
+  var cashError = _rmmsCashMovementError_(accId, amt, 'OUT');
+  if (cashError) return _rmmsErr_(cashError);
   var newPaid = (Number(p.paid_amount) || 0) + amt;
   var newBal = Math.max(0, (Number(p.total_amount) || 0) - newPaid);
   var status = newBal === 0 ? 'LUNAS' : 'SEBAGIAN';
@@ -2707,6 +2740,8 @@ function _rmmsCreateExpense_(data, user) {
   var cat = String(data.category || 'Biaya Operasional Lainnya');
   var dateStr = String(data.date || _rmmsTodayStr_()).slice(0, 10);
   if (amt <= 0) return _rmmsErr_('Nominal biaya harus lebih dari 0.');
+  var cashError = _rmmsCashMovementError_(accId, amt, 'OUT');
+  if (cashError) return _rmmsErr_(cashError);
 
   var expId = _rmmsNextId_('EXPENSES', 'expense_id', 'EXP');
   _rmmsAppendRow_('EXPENSES', {
