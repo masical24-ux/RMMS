@@ -118,7 +118,7 @@ function rmmsApiGateway(endpoint, payload, token) {
         return _rmmsUpdateManualMarketPrice_(data, user);
 
       case 'purchase.create':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN', 'KASIR']);
+        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
         return _rmmsCreatePurchase_(data, user);
 
       case 'purchase.void':
@@ -170,7 +170,7 @@ function rmmsApiGateway(endpoint, payload, token) {
         return _rmmsSaveCustomer_(data, user);
 
       case 'supplier.save':
-        _rmmsRequireRole_(user, ['OWNER', 'ADMIN', 'KASIR']);
+        _rmmsRequireRole_(user, ['OWNER', 'ADMIN']);
         return _rmmsSaveSupplier_(data, user);
 
       case 'product.updatePricing':
