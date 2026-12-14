@@ -2462,7 +2462,7 @@
           var chOrders = mpSales.filter(function(s) { return s.channel === ch.id; });
           var totGross = chOrders.reduce(function(a, b) { return a + b.totalAmount; }, 0);
           return '<div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">' +
-            '<div class="flex items-center justify-between"><span class="font-extrabold text-xs text-slate-900">' + escHtml(ch.name) + '</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ' + (ch.connected ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500') + '">' + (ch.connected ? 'TERSEDIA' : 'NONAKTIF') + '</span></div>' +
+            '<div class="flex items-center justify-between"><span class="font-extrabold text-xs text-slate-900">' + escHtml(ch.name) + '</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">INPUT MANUAL</span></div>' +
             '<p class="text-[11px] text-slate-500">Toko: <strong>' + escHtml(ch.storeName) + '</strong> &bull; Fee: ' + ch.adminFeePct + '%</p>' +
             '<div class="pt-2 border-t border-slate-100 flex justify-between text-xs"><span class="text-slate-500">' + chOrders.length + ' Order</span><strong class="text-emerald-700 tabular-nums">' + formatRupiah(totGross) + '</strong></div>' +
             '</div>';
