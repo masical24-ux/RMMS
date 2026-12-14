@@ -2454,6 +2454,7 @@ function _rmmsCreateSale_(data, user) {
     }
 
     var hppSnap = qty > 0 ? Math.round(weightedStockCost / qty) : (Number(prod.avg_cost) || 0);
+    if (hppSnap <= 0) return _rmmsErr_('HPP produk ' + prod.product_name + ' belum tersedia. Perbarui biaya rata-rata stok sebelum melakukan penjualan.');
     var lineSub = qty * price;
     var lineHpp = qty * hppSnap;
     subtotal += lineSub;
