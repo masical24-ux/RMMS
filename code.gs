@@ -2157,12 +2157,12 @@ function _rmmsCreateProduction_(data, user) {
 
   // Rincian biaya produksi
   var costBreakdown = [
-    { type: 'LABOR', amount: cLabor, note: 'Tenaga kerja giling' },
-    { type: 'ELECTRICITY', amount: cElec, note: 'Listrik mesin giling' },
-    { type: 'FUEL', amount: cFuel, note: 'Solar / BBM' },
-    { type: 'MACHINE', amount: cMach, note: 'Perawatan mesin' },
-    { type: 'DRYING', amount: cDry, note: 'Pengeringan gabah' },
-    { type: 'OTHER', amount: cOther, note: 'Biaya produksi lain' }
+    { type: 'LABOR'.toLowerCase(), amount: cLabor, note: 'Tenaga kerja giling' },
+    { type: 'ELECTRICITY'.toLowerCase(), amount: cElec, note: 'Listrik mesin giling' },
+    { type: 'FUEL'.toLowerCase(), amount: cFuel, note: 'Solar / BBM' },
+    { type: 'MACHINE'.toLowerCase(), amount: cMach, note: 'Perawatan mesin' },
+    { type: 'DRYING'.toLowerCase(), amount: cDry, note: 'Pengeringan gabah' },
+    { type: 'OTHER'.toLowerCase(), amount: cOther, note: 'Biaya produksi lain' }
   ];
   for (var i = 0; i < costBreakdown.length; i++) {
     if (costBreakdown[i].amount > 0) {
