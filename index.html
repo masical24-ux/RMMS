@@ -1929,7 +1929,7 @@
         '<button onclick="openProductionModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="plus" class="w-4 h-4"></i> Input Batch Penggilingan</button>' +
         '</div>' +
         '<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-xs text-left">' +
-        '<thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b border-slate-200"><tr><th class="px-4 py-3">No. Batch &amp; Tgl</th><th class="px-4 py-3 text-right">Gabah Masuk</th><th class="px-4 py-3 text-right">Beras (Rendemen)</th><th class="px-4 py-3 text-right">Dedak</th><th class="px-4 py-3 text-right">Sekam</th><th class="px-4 py-3 text-right">Susut</th><th class="px-4 py-3 text-right">Total Biaya &amp; HPP Beras</th></tr></thead>' +
+        '<thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b border-slate-200"><tr><th class="px-4 py-3">No. Batch &amp; Tgl</th><th class="px-4 py-3 text-right">Gabah Masuk</th><th class="px-4 py-3 text-right">Beras (Rendemen)</th><th class="px-4 py-3 text-right">Dedak</th><th class="px-4 py-3 text-right">Sekam</th><th class="px-4 py-3 text-right">Belum Teridentifikasi</th><th class="px-4 py-3 text-right">Susut</th><th class="px-4 py-3 text-right">Total Biaya &amp; HPP Beras</th></tr></thead>' +
         '<tbody class="divide-y divide-slate-100">' +
         (list.map(function(b) {
           return '<tr class="hover:bg-slate-50">' +
@@ -1938,6 +1938,7 @@
             '<td class="px-4 py-3 text-right tabular-nums"><strong class="text-emerald-700">' + formatWeight(b.outputs.berasQty) + '</strong> <span class="ml-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">' + b.yieldBeras.toFixed(1) + '%</span></td>' +
             '<td class="px-4 py-3 text-right tabular-nums">' + formatWeight(b.outputs.dedakQty) + ' (' + b.yieldDedak.toFixed(1) + '%)</td>' +
             '<td class="px-4 py-3 text-right tabular-nums">' + formatWeight(b.outputs.sekamQty) + ' (' + b.yieldSekam.toFixed(1) + '%)</td>' +
+            '<td class="px-4 py-3 text-right tabular-nums">' + formatWeight(b.outputs.unidentifiedQty || 0) + '</td>' +
             '<td class="px-4 py-3 text-right tabular-nums text-rose-600 font-semibold">' + formatWeight(b.shrinkageQty) + ' (' + b.shrinkagePct.toFixed(1) + '%)</td>' +
             '<td class="px-4 py-3 text-right tabular-nums"><div class="font-bold text-slate-900">' + formatRupiah(b.totalProductionCost) + '</div><div class="text-[11px] font-bold text-emerald-700">HPP Beras: ' + formatRupiah(b.costAllocation.berasHpp) + '/kg</div></td></tr>';
         }).join('') || '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada catatan batch penggilingan</td></tr>') +
@@ -2818,10 +2819,10 @@
         '<div class="border-b-2 border-emerald-800 pb-3 flex justify-between items-end">' +
         '<div><h3 class="text-base font-extrabold text-emerald-950">' + escHtml(d.settings.companyName) + '</h3><p class="text-slate-500">Laporan Rekapitulasi Produksi Penggilingan Padi</p></div>' +
         '<div class="text-right text-slate-500">Dicetak: ' + getTodayStr() + '</div></div>' +
-        '<div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead class="bg-slate-100 border-y border-slate-300"><tr><th class="py-2 px-3">Batch &amp; Tanggal</th><th class="py-2 px-3 text-right">Gabah Masuk</th><th class="py-2 px-3 text-right">Beras</th><th class="py-2 px-3 text-right">Dedak</th><th class="py-2 px-3 text-right">Sekam</th><th class="py-2 px-3 text-right">Rendemen</th></tr></thead><tbody class="divide-y divide-slate-200">' +
+        '<div class="overflow-x-auto"><table class="w-full text-left border-collapse"><thead class="bg-slate-100 border-y border-slate-300"><tr><th class="py-2 px-3">Batch &amp; Tanggal</th><th class="py-2 px-3 text-right">Gabah Masuk</th><th class="py-2 px-3 text-right">Beras</th><th class="py-2 px-3 text-right">Dedak</th><th class="py-2 px-3 text-right">Sekam</th><th class="py-2 px-3 text-right">Belum Teridentifikasi</th><th class="py-2 px-3 text-right">Rendemen</th></tr></thead><tbody class="divide-y divide-slate-200">' +
         (d.productions.map(function(b) {
-          return '<tr><td class="py-2 px-3 font-mono font-bold">' + escHtml(b.id) + ' (' + escHtml(b.date) + ')</td><td class="py-2 px-3 text-right tabular-nums">' + formatWeight(b.gabahInput) + '</td><td class="py-2 px-3 text-right tabular-nums font-bold text-emerald-700">' + formatWeight(b.outputs.berasQty) + '</td><td class="py-2 px-3 text-right tabular-nums">' + formatWeight(b.outputs.dedakQty) + '</td><td class="py-2 px-3 text-right tabular-nums">' + formatWeight(b.outputs.sekamQty) + '</td><td class="py-2 px-3 text-right font-bold">' + b.yieldBeras.toFixed(2) + '%</td></tr>';
-        }).join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-400">Belum ada data produksi</td></tr>') +
+          return '<tr><td class="py-2 px-3 font-mono font-bold">' + escHtml(b.id) + ' (' + escHtml(b.date) + ')</td><td class="py-2 px-3 text-right tabular-nums">' + formatWeight(b.gabahInput) + '</td><td class="py-2 px-3 text-right tabular-nums font-bold text-emerald-700">' + formatWeight(b.outputs.berasQty) + '</td><td class="py-2 px-3 text-right tabular-nums">' + formatWeight(b.outputs.dedakQty) + '</td><td class="py-2 px-3 text-right tabular-nums">' + formatWeight(b.outputs.sekamQty) + '</td><td class="py-2 px-3 text-right tabular-nums">' + formatWeight(b.outputs.unidentifiedQty || 0) + '</td><td class="py-2 px-3 text-right font-bold">' + b.yieldBeras.toFixed(2) + '%</td></tr>';
+        }).join('') || '<tr><td colspan="7" class="py-6 text-center text-slate-400">Belum ada data produksi</td></tr>') +
         '</tbody></table></div></div>';
     }
 
