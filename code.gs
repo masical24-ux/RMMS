@@ -1897,16 +1897,24 @@ function _rmmsCreatePurchase_(data, user) {
   var paymentMethod = String(data.paymentMethod || 'TUNAI').toUpperCase();
   var dateStr = String(data.date || _rmmsTodayStr_()).slice(0, 10);
 
-  if (netto <= 0 || pricePerKg <= 0) {
-    return _rmmsErr_('Berat netto dan harga gabah per kg harus lebih besar dari 0.');
+  if (bruto <= 0 || tara < 0 || tara >= bruto || netto <= 0 || pricePerKg <= 0) {
+    return _rmmsErr_('Berat bruto harus > 0, tara tidak boleh negatif atau sama/melebihi bruto, dan harga gabah per kg harus > 0.');
+  }
+  if (qualityDeduction < 0 || transportCost < 0 || unloadingCost < 0 || moisture < 0 || moisture > 100) {
+    return _rmmsErr_('Potongan kualitas, biaya angkut, biaya bongkar, dan kadar air harus diisi dengan nilai yang valid dan tidak negatif.');
+  }
+  if (['TUNAI', 'TRANSFER', 'KREDIT'].indexOf(paymentMethod) === -1) {
+    return _rmmsErr_('Metode pembayaran pembelian tidak dikenal.');
   }
 
   var suppliers = _rmmsReadAll_('SUPPLIERS');
   var sup = suppliers.find(function(s) { return s.supplier_id === data.supplierId; }) || suppliers[0];
   if (!sup) return _rmmsErr_('Data supplier tidak ditemukan.');
+  if (!_rmmsIsActiveFlag_(sup.is_active)) return _rmmsErr_('Supplier tidak aktif dan tidak dapat digunakan untuk pembelian.');
 
   var subtotal = netto * pricePerKg;
-  var totalAmount = Math.max(0, subtotal - qualityDeduction + transportCost + unloadingCost);
+  var totalAmount = subtotal - qualityDeduction + transportCost + unloadingCost;
+  if (totalAmount <= 0) return _rmmsErr_('Total pembelian harus lebih besar dari Rp 0. Periksa potongan dan biaya tambahan.');
   var unitCostAfter = netto > 0 ? Math.round(totalAmount / netto) : pricePerKg;
   var paidAmount = paymentMethod === 'KREDIT' ? 0 : totalAmount;
 
@@ -1928,7 +1936,9 @@ function _rmmsCreatePurchase_(data, user) {
     var purchaseCashError = _rmmsCashMovementError_(purchaseAccountId, totalAmount, 'OUT');
     if (purchaseCashError) return _rmmsErr_(purchaseCashError);
   }
-  var warehouseId = data.warehouseId || 'WH-0001';
+  var warehouseId = String(data.warehouseId || 'WH-0001');
+  var purchaseWarehouse = _rmmsReadAll_('WAREHOUSES').find(function(w) { return String(w.warehouse_id) === warehouseId; });
+  if (!purchaseWarehouse || !_rmmsIsActiveFlag_(purchaseWarehouse.is_active)) return _rmmsErr_('Gudang pembelian tidak ditemukan atau tidak aktif.');
 
   _rmmsAppendRow_('PURCHASES', {
     purchase_id: purId,
