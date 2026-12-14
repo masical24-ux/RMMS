@@ -2172,18 +2172,30 @@ function _rmmsCreateProduction_(data, user) {
   var totalProdCost = gabahTotalCost + totalConvCost;
 
   // Alokasi HPP Metode Relative Sales Value
-  var valBeras = berasQty * (Number(berasProd.sell_price) || 13800);
-  var valDedak = dedakQty * (Number(dedakProd.sell_price) || 3200);
-  var valSekam = sekamQty * (Number(sekamProd.sell_price) || 900);
+  var valBeras = berasQty * (Number(berasProd.sell_price) || 0);
+  var valDedak = dedakQty * (Number(dedakProd ? dedakProd.sell_price : 0) || 0);
+  var valSekam = sekamQty * (Number(sekamProd ? sekamProd.sell_price : 0) || 0);
   var totalEstVal = valBeras + valDedak + valSekam;
+  if ((berasQty > 0 && !(Number(berasProd.sell_price) > 0)) ||
+      (dedakQty > 0 && !(Number(dedakProd.sell_price) > 0)) ||
+      (sekamQty > 0 && !(Number(sekamProd.sell_price) > 0)) || totalEstVal <= 0) {
+    return _rmmsErr_('Harga jual master produk Beras, Dedak, dan Sekam yang dihasilkan harus diisi agar alokasi HPP dapat dihitung secara akurat.');
+  }
 
-  var allocBeras = totalEstVal > 0 ? totalProdCost * (valBeras / totalEstVal) : totalProdCost;
-  var allocDedak = totalEstVal > 0 ? totalProdCost * (valDedak / totalEstVal) : 0;
-  var allocSekam = totalEstVal > 0 ? totalProdCost * (valSekam / totalEstVal) : 0;
+  var allocBeras = totalProdCost * (valBeras / totalEstVal);
+  var allocDedak = totalProdCost * (valDedak / totalEstVal);
+  var allocSekam = totalProdCost * (valSekam / totalEstVal);
+  var allocatedBeras = berasQty > 0 ? Math.round(allocBeras) : 0;
+  var allocatedDedak = dedakQty > 0 ? Math.round(allocDedak) : 0;
+  var allocatedSekam = sekamQty > 0 ? Math.round(allocSekam) : 0;
+  var allocationRoundingDelta = totalProdCost - allocatedBeras - allocatedDedak - allocatedSekam;
+  if (berasQty > 0) allocatedBeras += allocationRoundingDelta;
+  else if (dedakQty > 0) allocatedDedak += allocationRoundingDelta;
+  else if (sekamQty > 0) allocatedSekam += allocationRoundingDelta;
 
-  var berasHpp = berasQty > 0 ? Math.round(allocBeras / berasQty) : 0;
-  var dedakHpp = dedakQty > 0 ? Math.round(allocDedak / dedakQty) : 0;
-  var sekamHpp = sekamQty > 0 ? Math.round(allocSekam / sekamQty) : 0;
+  var berasHpp = berasQty > 0 ? Math.round(allocatedBeras / berasQty) : 0;
+  var dedakHpp = dedakQty > 0 ? Math.round(allocatedDedak / dedakQty) : 0;
+  var sekamHpp = sekamQty > 0 ? Math.round(allocatedSekam / sekamQty) : 0;
 
   var shrinkageQty = gabahInput - totalOutput;
   var yieldBerasPct = Number(((berasQty / gabahInput) * 100).toFixed(2));
@@ -2222,7 +2234,7 @@ function _rmmsCreateProduction_(data, user) {
       output_type: 'BERAS',
       qty_kg: berasQty,
       yield_pct: yieldBerasPct,
-      allocated_cost: Math.round(allocBeras),
+      allocated_cost: allocatedBeras,
       hpp_per_kg: berasHpp
     });
     _rmmsUpdateStockAndLedger_({
@@ -2244,7 +2256,7 @@ function _rmmsCreateProduction_(data, user) {
       output_type: 'DEDAK',
       qty_kg: dedakQty,
       yield_pct: Number(((dedakQty / gabahInput) * 100).toFixed(2)),
-      allocated_cost: Math.round(allocDedak),
+      allocated_cost: allocatedDedak,
       hpp_per_kg: dedakHpp
     });
     _rmmsUpdateStockAndLedger_({
@@ -2266,7 +2278,7 @@ function _rmmsCreateProduction_(data, user) {
       output_type: 'SEKAM',
       qty_kg: sekamQty,
       yield_pct: Number(((sekamQty / gabahInput) * 100).toFixed(2)),
-      allocated_cost: Math.round(allocSekam),
+      allocated_cost: allocatedSekam,
       hpp_per_kg: sekamHpp
     });
     _rmmsUpdateStockAndLedger_({
@@ -2611,13 +2623,14 @@ function _rmmsTransferInventory_(data, user) {
     unitCost: 0,
     note: 'Transfer keluar ke ' + toWh + ': ' + (data.note || '')
   }, user);
+  var transferUnitCost = Number(sourceStock.avg_cost) || 0;
   _rmmsUpdateStockAndLedger_({
     refType: 'TRANSFER_IN',
     refId: ref,
     productId: productId,
     warehouseId: toWh,
     qtyDelta: qty,
-    unitCost: 0,
+    unitCost: transferUnitCost,
     note: 'Transfer masuk dari ' + fromWh + ': ' + (data.note || '')
   }, user);
 
