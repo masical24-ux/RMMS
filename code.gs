@@ -2482,6 +2482,12 @@ function _rmmsCreateSale_(data, user) {
   if (['TUNAI', 'TRANSFER', 'KREDIT', 'SEBAGIAN', 'MARKETPLACE_ESCROW'].indexOf(payMethod) === -1) {
     return _rmmsErr_('Metode pembayaran tidak dikenal.');
   }
+  if (channel === 'OFFLINE' && (payMethod === 'MARKETPLACE_ESCROW' || mpFee > 0)) {
+    return _rmmsErr_('Metode escrow dan biaya admin marketplace hanya berlaku untuk penjualan marketplace.');
+  }
+  if (channel !== 'OFFLINE' && payMethod !== 'MARKETPLACE_ESCROW') {
+    return _rmmsErr_('Penjualan marketplace harus menggunakan metode pembayaran MARKETPLACE_ESCROW.');
+  }
 
   if (payMethod === 'KREDIT') {
     paidAmount = 0;
