@@ -1821,8 +1821,25 @@ function _rmmsUpdateStockAndLedger_(params, user) {
     });
   }
 
-  if (prod && delta > 0 && Number(params.unitCost) > 0) {
-    _rmmsUpdateRow_('PRODUCTS', prod._rowIndex, { avg_cost: newAvg });
+  if (prod) {
+    var latestProductStocks = _rmmsReadAll_('STOCKS').filter(function(row) {
+      return String(row.product_id) === String(params.productId);
+    });
+    var weightedQty = 0;
+    var weightedValue = 0;
+    latestProductStocks.forEach(function(row) {
+      var rowQty = row.qty_on_hand !== '' && row.qty_on_hand !== null && row.qty_on_hand !== undefined
+        ? (Number(row.qty_on_hand) || 0)
+        : (Number(row.qty_kg) || 0);
+      var rowCost = Number(row.avg_cost) || Number(prod.avg_cost) || 0;
+      if (rowQty > 0) {
+        weightedQty += rowQty;
+        weightedValue += rowQty * rowCost;
+      }
+    });
+    if (weightedQty > 0) {
+      _rmmsUpdateRow_('PRODUCTS', prod._rowIndex, { avg_cost: Math.round(weightedValue / weightedQty) });
+    }
   }
 
   _rmmsAppendRow_('STOCK_LEDGER', {
