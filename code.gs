@@ -2365,6 +2365,12 @@ function _rmmsCreateSale_(data, user) {
     paymentStatus = 'LUNAS';
   }
 
+  var saleAccountId = (payMethod === 'TRANSFER' || channel !== 'OFFLINE') ? 'ACC-0002' : 'ACC-0001';
+  if (paidAmount > 0) {
+    var saleCashError = _rmmsCashMovementError_(saleAccountId, paidAmount, 'IN');
+    if (saleCashError) return _rmmsErr_(saleCashError);
+  }
+
   var saleId = _rmmsNextId_('SALES', 'sale_id', 'INV');
   _rmmsAppendRow_('SALES', {
     sale_id: saleId,
@@ -2417,11 +2423,6 @@ function _rmmsCreateSale_(data, user) {
     }
   }
 
-  var saleAccountId = (payMethod === 'TRANSFER' || channel !== 'OFFLINE') ? 'ACC-0002' : 'ACC-0001';
-  if (paidAmount > 0) {
-    var saleCashError = _rmmsCashMovementError_(saleAccountId, paidAmount, 'IN');
-    if (saleCashError) return _rmmsErr_(saleCashError);
-  }
   var remaining = totalAmount - paidAmount;
   if (channel === 'OFFLINE' && remaining > 0) {
     if (cust) {
