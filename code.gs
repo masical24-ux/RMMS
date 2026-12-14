@@ -1800,7 +1800,7 @@ function _rmmsUpdateStockAndLedger_(params, user) {
   });
 
   var prevQty = stk ? (Number(stk.qty_on_hand) || 0) : 0;
-  var prevAvg = stk ? (Number(stk.avg_cost) || 0) : (prod ? Number(prod.avg_cost) || 0 : 0);
+  var prevAvg = stk ? (Number(stk.avg_cost) || (prod ? Number(prod.avg_cost) || 0 : 0)) : (prod ? Number(prod.avg_cost) || 0 : 0);
   var delta = Number(params.qtyDelta) || 0;
   var calculatedQty = prevQty + delta;
   if (calculatedQty < -0.000001) {
