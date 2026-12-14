@@ -1783,7 +1783,9 @@ function _rmmsUpdateStockAndLedger_(params, user) {
     return s.product_id === params.productId && s.warehouse_id === params.warehouseId;
   });
 
-  var prevQty = stk ? (Number(stk.qty_on_hand) || 0) : 0;
+  var prevQty = stk ? (stk.qty_on_hand !== '' && stk.qty_on_hand !== null && stk.qty_on_hand !== undefined
+    ? (Number(stk.qty_on_hand) || 0)
+    : (Number(stk.qty_kg) || 0)) : 0;
   var prevAvg = stk ? (Number(stk.avg_cost) || 0) : (prod ? Number(prod.avg_cost) || 0 : 0);
   var delta = Number(params.qtyDelta) || 0;
   var calculatedQty = prevQty + delta;
