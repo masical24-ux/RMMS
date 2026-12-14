@@ -2120,8 +2120,8 @@ function _rmmsCreateProduction_(data, user) {
   var sekamQty = Number(data.sekamQty) || 0;
   var totalOutput = berasQty + dedakQty + sekamQty;
 
-  if (gabahInput <= 0 || totalOutput > gabahInput) {
-    return _rmmsErr_('Input gabah harus > 0 dan total output tidak boleh melebihi input gabah.');
+  if (gabahInput <= 0 || berasQty < 0 || dedakQty < 0 || sekamQty < 0 || totalOutput > gabahInput) {
+    return _rmmsErr_('Input gabah harus > 0, setiap output tidak boleh negatif, dan total output tidak boleh melebihi input gabah.');
   }
 
   // Validasi stok hanya pada gudang asal yang dipilih, bukan gabungan semua gudang.
@@ -2144,10 +2144,10 @@ function _rmmsCreateProduction_(data, user) {
   var berasProd = products.find(function(p) { return String(p.product_id) === berasProdId; });
   var dedakProd = _rmmsFindProductByOutputType_(products, 'DEDAK');
   var sekamProd = _rmmsFindProductByOutputType_(products, 'SEKAM');
-  if (!inputProdId || !berasProdId || !gabahProd || !_rmmsIsGabahProduct_(gabahProd)) {
-    return _rmmsErr_('Bahan baku gabah tidak valid. Pilih produk dengan jenis GABAH.');
+  if (!inputProdId || !berasProdId || !gabahProd || !_rmmsIsGabahProduct_(gabahProd) || !_rmmsIsProductActive_(gabahProd)) {
+    return _rmmsErr_('Bahan baku gabah tidak valid atau sedang tidak aktif. Pilih produk GABAH yang aktif.');
   }
-  if (!berasProd || String(_rmmsGetField_(berasProd, ['product_type', 'productType', 'jenis_produk', 'tipe_produk'])).trim().toUpperCase() !== 'BERAS') {
+  if (!berasProd || !_rmmsIsProductActive_(berasProd) || String(_rmmsGetField_(berasProd, ['product_type', 'productType', 'jenis_produk', 'tipe_produk']) || berasProd.category).trim().toUpperCase() !== 'BERAS') {
     return _rmmsErr_('Produk beras hasil penggilingan tidak valid.');
   }
   if ((dedakQty > 0 && !dedakProd) || (sekamQty > 0 && !sekamProd)) {
@@ -2168,6 +2168,9 @@ function _rmmsCreateProduction_(data, user) {
   var cMach = Number(data.machine) || 0;
   var cDry = Number(data.drying) || 0;
   var cOther = Number(data.other) || 0;
+  if ([cLabor, cElec, cFuel, cMach, cDry, cOther].some(function(v) { return v < 0; })) {
+    return _rmmsErr_('Biaya konversi tidak boleh bernilai negatif.');
+  }
   var totalConvCost = cLabor + cElec + cFuel + cMach + cDry + cOther;
   var totalProdCost = gabahTotalCost + totalConvCost;
 
@@ -2355,8 +2358,9 @@ function _rmmsCreateSale_(data, user) {
   for (var i = 0; i < items.length; i++) {
     var it = items[i];
     var qty = Number(it.qty || it.qty_kg) || 0;
-    var price = Number(it.price || it.sell_price) || 0;
+    var price = Number(it.price !== undefined ? it.price : it.sell_price) || 0;
     if (qty <= 0) return _rmmsErr_('Jumlah barang harus lebih dari 0.');
+    if (price < 0) return _rmmsErr_('Harga jual tidak boleh bernilai negatif.');
 
     var prod = products.find(function(p) { return p.product_id === it.productId; });
     if (!prod) return _rmmsErr_('Produk tidak ditemukan: ' + it.productId);
@@ -2410,16 +2414,22 @@ function _rmmsCreateSale_(data, user) {
     });
   }
 
-  var totalAmount = Math.max(0, subtotal - discount);
+  if (discount < 0 || discount > subtotal) return _rmmsErr_('Diskon harus bernilai 0 atau lebih dan tidak boleh melebihi subtotal.');
+  if (mpFee < 0 || mpFee > (subtotal - discount)) return _rmmsErr_('Biaya marketplace tidak valid atau melebihi nilai penjualan.');
+  var totalAmount = subtotal - discount;
   var grossProfit = totalAmount - totalHpp;
   var paidAmount = totalAmount;
   var paymentStatus = 'LUNAS';
+  if (['TUNAI', 'TRANSFER', 'KREDIT', 'SEBAGIAN', 'MARKETPLACE_ESCROW'].indexOf(payMethod) === -1) {
+    return _rmmsErr_('Metode pembayaran tidak dikenal.');
+  }
 
   if (payMethod === 'KREDIT') {
     paidAmount = 0;
     paymentStatus = 'BELUM_LUNAS';
   } else if (payMethod === 'SEBAGIAN') {
-    paidAmount = Math.min(totalAmount, Number(data.paidAmount) || 0);
+    paidAmount = Number(data.paidAmount) || 0;
+    if (paidAmount < 0 || paidAmount > totalAmount) return _rmmsErr_('Pembayaran sebagian harus berada antara Rp 0 dan total tagihan.');
     paymentStatus = paidAmount >= totalAmount ? 'LUNAS' : 'SEBAGIAN';
   } else if (channel !== 'OFFLINE' && mpFee > 0) {
     paidAmount = Math.max(0, totalAmount - mpFee);
