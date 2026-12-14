@@ -63,6 +63,7 @@ function rmmsApiGateway(endpoint, payload, token) {
   RMMS_REQUEST_READ_CACHE_ = {};
   try {
     var writeOps = [
+      'auth.login', 'auth.pinLogin', 'auth.logout',
       'purchase.create', 'purchase.void', 'production.create',
       'sale.create', 'marketplace.sync', 'system.export', 'inventory.adjust',
       'inventory.transfer', 'finance.cashManual', 'finance.transfer',
@@ -582,6 +583,19 @@ function _rmmsSignSessionToken_(userObj) {
   return RMMS_TOKEN_PREFIX + encoded + '.' + sig;
 }
 
+function _rmmsCreateSession_(userObj, token) {
+  _rmmsAppendRow_('SESSIONS', {
+    session_id: _rmmsNextId_('SESSIONS', 'session_id', 'SES'),
+    user_id: userObj.user_id,
+    username: userObj.username,
+    role: userObj.role,
+    token: token,
+    expires_at: Utilities.formatDate(new Date(Date.now() + RMMS_TOKEN_TTL_MS), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss'),
+    created_at: _rmmsNowStr_()
+  });
+  SpreadsheetApp.flush();
+}
+
 function _rmmsVerifyToken_(token) {
   var t = String(token || '').trim();
   if (!t || t.indexOf(RMMS_TOKEN_PREFIX) !== 0) return null;
@@ -609,6 +623,8 @@ function _rmmsVerifyToken_(token) {
   if (!found || !_rmmsUserIsActive_(found)) {
     return null;
   }
+  var activeSession = _rmmsReadAll_('SESSIONS').find(function(row) { return String(row.token || '') === t; });
+  if (!activeSession || !activeSession.expires_at || String(activeSession.expires_at) <= _rmmsNowStr_()) return null;
 
   return {
     user_id: found.user_id,
@@ -658,18 +674,7 @@ function _rmmsHandleLogin_(data) {
   }
 
   var token = _rmmsSignSessionToken_(userRow);
-  try {
-    _rmmsAppendRow_('SESSIONS', {
-      session_id: _rmmsNextId_('SESSIONS', 'session_id', 'SES'),
-      user_id: userRow.user_id,
-      username: userRow.username,
-      role: userRow.role,
-      token: token,
-      expires_at: Utilities.formatDate(new Date(Date.now() + RMMS_TOKEN_TTL_MS), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm:ss'),
-      created_at: _rmmsNowStr_()
-    });
-    SpreadsheetApp.flush();
-  } catch (e) {}
+  _rmmsCreateSession_(userRow, token);
 
   _rmmsLogAudit_(userRow, 'AUTH', 'LOGIN', 'Login berhasil sebagai ' + userRow.role);
 
@@ -724,6 +729,7 @@ function _rmmsHandlePinLogin_(data) {
     return _rmmsErr_('PIN 6 digit tidak sesuai.');
   }
   var token = _rmmsSignSessionToken_(userRow);
+  _rmmsCreateSession_(userRow, token);
   _rmmsLogAudit_(userRow, 'AUTH', 'PIN_LOGIN', 'Login via PIN 6 digit berhasil');
   return _rmmsOk_({
     user_id: userRow.user_id,
@@ -738,7 +744,13 @@ function _rmmsHandlePinLogin_(data) {
 
 function _rmmsHandleLogout_(token) {
   var u = _rmmsVerifyToken_(token);
-  if (u) _rmmsLogAudit_(u, 'AUTH', 'LOGOUT', 'Pengguna keluar dari sistem');
+  if (u) {
+    var sessions = _rmmsReadAll_('SESSIONS').filter(function(row) { return String(row.token || '') === String(token || ''); });
+    sessions.forEach(function(row) {
+      _rmmsUpdateRow_('SESSIONS', row._rowIndex, { expires_at: _rmmsNowStr_() });
+    });
+    _rmmsLogAudit_(u, 'AUTH', 'LOGOUT', 'Pengguna keluar dari sistem; sesi dinonaktifkan');
+  }
   return _rmmsOk_(null, 'Logout berhasil.');
 }
 
