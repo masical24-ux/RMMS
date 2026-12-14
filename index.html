@@ -1806,7 +1806,7 @@
     }
 
     function voidPurchase(purchaseId) {
-      showConfirm('Batalkan Pembelian Gabah', 'Transaksi ' + purchaseId + ' akan dibatalkan dan stok gabah akan dikurangi kembali. Lanjutkan?', async function() {
+      showConfirm('Batalkan Pembelian Gabah', 'Transaksi ' + purchaseId + ' akan dibatalkan. Stok di gudang asal akan dikurangi dan saldo kas atau utang supplier akan dibalik sesuai metode pembayaran. Pastikan stok masih tersedia di gudang asal. Lanjutkan?', async function() {
         var res = await callBackend('purchase.void', { purchaseId: purchaseId });
         if (!res || !res.success) {
           showToast('error', (res && res.message) || 'Gagal membatalkan pembelian.');
