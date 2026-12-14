@@ -64,7 +64,7 @@ function rmmsApiGateway(endpoint, payload, token) {
   try {
     var writeOps = [
       'purchase.create', 'purchase.void', 'production.create',
-      'sale.create', 'marketplace.sync', 'inventory.adjust',
+      'sale.create', 'marketplace.sync', 'system.export', 'inventory.adjust',
       'inventory.transfer', 'finance.cashManual', 'finance.transfer',
       'receivable.pay', 'payable.pay', 'expense.create',
       'customer.save', 'supplier.save', 'settings.update',
