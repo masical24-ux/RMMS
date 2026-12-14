@@ -1799,9 +1799,7 @@ function _rmmsUpdateStockAndLedger_(params, user) {
     return s.product_id === params.productId && s.warehouse_id === params.warehouseId;
   });
 
-  var prevQty = stk ? (stk.qty_on_hand !== '' && stk.qty_on_hand !== null && stk.qty_on_hand !== undefined
-    ? (Number(stk.qty_on_hand) || 0)
-    : (Number(stk.qty_kg) || 0)) : 0;
+  var prevQty = stk ? (Number(stk.qty_on_hand) || 0) : 0;
   var prevAvg = stk ? (Number(stk.avg_cost) || 0) : (prod ? Number(prod.avg_cost) || 0 : 0);
   var delta = Number(params.qtyDelta) || 0;
   var calculatedQty = prevQty + delta;
@@ -1840,9 +1838,7 @@ function _rmmsUpdateStockAndLedger_(params, user) {
     var weightedQty = 0;
     var weightedValue = 0;
     latestProductStocks.forEach(function(row) {
-      var rowQty = row.qty_on_hand !== '' && row.qty_on_hand !== null && row.qty_on_hand !== undefined
-        ? (Number(row.qty_on_hand) || 0)
-        : (Number(row.qty_kg) || 0);
+      var rowQty = Number(row.qty_on_hand) || 0;
       var rowCost = Number(row.avg_cost) || Number(prod.avg_cost) || 0;
       if (rowQty > 0) {
         weightedQty += rowQty;
@@ -2067,9 +2063,7 @@ function _rmmsVoidPurchase_(data, user) {
   var sourceStock = _rmmsReadAll_('STOCKS').find(function(st) {
     return String(st.product_id) === String(prodId) && String(st.warehouse_id) === warehouseId;
   });
-  var available = sourceStock ? (sourceStock.qty_on_hand !== '' && sourceStock.qty_on_hand !== null && sourceStock.qty_on_hand !== undefined
-    ? (Number(sourceStock.qty_on_hand) || 0)
-    : (Number(sourceStock.qty_kg) || 0)) : 0;
+  var available = sourceStock ? (Number(sourceStock.qty_on_hand) || 0) : 0;
   if (available < netto) {
     return _rmmsErr_('Pembelian tidak dapat dibatalkan karena stok di gudang asal tidak mencukupi. Stok tersedia: ' + available + ' kg. Kembalikan stok ke gudang asal terlebih dahulu.');
   }
@@ -2176,12 +2170,7 @@ function _rmmsCreateProduction_(data, user) {
     return String(st.product_id || '').trim() === inputProdId &&
       String(st.warehouse_id || '').trim() === warehouseId;
   });
-  var sourceQty = 0;
-  if (sourceStock) {
-    sourceQty = sourceStock.qty_on_hand !== '' && sourceStock.qty_on_hand !== null && sourceStock.qty_on_hand !== undefined
-      ? (Number(sourceStock.qty_on_hand) || 0)
-      : (Number(sourceStock.qty_kg) || 0);
-  }
+  var sourceQty = sourceStock ? (Number(sourceStock.qty_on_hand) || 0) : 0;
   if (gabahInput > sourceQty) {
     return _rmmsErr_('Stok gabah di gudang asal tidak mencukupi (Tersedia: ' + sourceQty + ' kg).');
   }
@@ -2656,7 +2645,7 @@ function _rmmsAdjustInventory_(data, user) {
     var currentStock = _rmmsReadAll_('STOCKS').find(function(st) {
       return String(st.product_id) === productId && String(st.warehouse_id) === warehouseId;
     });
-    var currentQty = currentStock ? (currentStock.qty_on_hand !== '' && currentStock.qty_on_hand !== null && currentStock.qty_on_hand !== undefined ? (Number(currentStock.qty_on_hand) || 0) : (Number(currentStock.qty_kg) || 0)) : 0;
+    var currentQty = currentStock ? (Number(currentStock.qty_on_hand) || 0) : 0;
     if (qty > currentQty) return _rmmsErr_('Pengurangan melebihi stok gudang. Stok tersedia: ' + currentQty + ' kg.');
   }
   var delta = dir === 'IN' ? qty : -qty;
@@ -2687,7 +2676,7 @@ function _rmmsTransferInventory_(data, user) {
   var sourceStock = _rmmsReadAll_('STOCKS').find(function(st) {
     return String(st.product_id) === productId && String(st.warehouse_id) === fromWh;
   });
-  var sourceQty = sourceStock ? (sourceStock.qty_on_hand !== '' && sourceStock.qty_on_hand !== null && sourceStock.qty_on_hand !== undefined ? (Number(sourceStock.qty_on_hand) || 0) : (Number(sourceStock.qty_kg) || 0)) : 0;
+  var sourceQty = sourceStock ? (Number(sourceStock.qty_on_hand) || 0) : 0;
   if (qty > sourceQty) return _rmmsErr_('Stok gudang asal tidak mencukupi. Tersedia: ' + sourceQty + ' kg.');
   var ref = _rmmsNextId_('STOCK_LEDGER', 'ref_id', 'TRF');
   _rmmsUpdateStockAndLedger_({
