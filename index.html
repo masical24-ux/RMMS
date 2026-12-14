@@ -436,7 +436,8 @@
 
     function getEmptyDataModel() {
       var now = new Date();
-      var firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+      var firstDayDate = new Date(now.getFullYear(), now.getMonth(), 1);
+      var firstDay = String(firstDayDate.getFullYear()) + '-' + String(firstDayDate.getMonth() + 1).padStart(2, '0') + '-' + String(firstDayDate.getDate()).padStart(2, '0');
       appState.reportFilter.startDate = firstDay;
       appState.reportFilter.endDate = getTodayStr();
       return {
@@ -559,14 +560,19 @@
       return formatNumber(converted, decimals) + ' ' + (labelMap[unit] || unit);
     }
 
+    function localDateInputValue(dateObj) {
+      var d = dateObj instanceof Date ? dateObj : new Date();
+      return String(d.getFullYear()) + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
     function getTodayStr() {
-      return new Date().toISOString().split('T')[0];
+      return localDateInputValue(new Date());
     }
 
     function offsetDateStr(daysOffset) {
       var d = new Date();
       d.setDate(d.getDate() + daysOffset);
-      return d.toISOString().split('T')[0];
+      return localDateInputValue(d);
     }
 
     function getProductById(id) {
