@@ -2448,15 +2448,15 @@
       var mpSales = d.sales.filter(function(s) { return s.channel !== 'OFFLINE'; });
       container.innerHTML =
         '<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
-        '<div><h2 class="text-base font-extrabold text-slate-900">Integrasi Penjualan Marketplace</h2><p class="text-xs text-slate-500">Shopee, Tokopedia, TikTok Shop &amp; Lazada dengan potongan komisi admin dan pencairan otomatis ke rekening bank.</p></div>' +
-        '<button onclick="openMarketplaceOrderModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="plus" class="w-4 h-4"></i> Input / Sinkron Order Marketplace</button>' +
+        '<div><h2 class="text-base font-extrabold text-slate-900">Pencatatan Penjualan Marketplace</h2><p class="text-xs text-slate-500">Pencatatan order Shopee, Tokopedia, TikTok Shop &amp; Lazada secara manual, termasuk biaya admin dan nilai pencairan.</p></div>' +
+        '<button onclick="openMarketplaceOrderModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="plus" class="w-4 h-4"></i> Input Pesanan Marketplace</button>' +
         '</div>' +
         '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">' +
         d.marketplaceChannels.map(function(ch) {
           var chOrders = mpSales.filter(function(s) { return s.channel === ch.id; });
           var totGross = chOrders.reduce(function(a, b) { return a + b.totalAmount; }, 0);
           return '<div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs space-y-2">' +
-            '<div class="flex items-center justify-between"><span class="font-extrabold text-xs text-slate-900">' + escHtml(ch.name) + '</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ' + (ch.connected ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500') + '">' + (ch.connected ? 'AKTIF' : 'NONAKTIF') + '</span></div>' +
+            '<div class="flex items-center justify-between"><span class="font-extrabold text-xs text-slate-900">' + escHtml(ch.name) + '</span><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ' + (ch.connected ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500') + '">' + (ch.connected ? 'TERSEDIA' : 'NONAKTIF') + '</span></div>' +
             '<p class="text-[11px] text-slate-500">Toko: <strong>' + escHtml(ch.storeName) + '</strong> &bull; Fee: ' + ch.adminFeePct + '%</p>' +
             '<div class="pt-2 border-t border-slate-100 flex justify-between text-xs"><span class="text-slate-500">' + chOrders.length + ' Order</span><strong class="text-emerald-700 tabular-nums">' + formatRupiah(totGross) + '</strong></div>' +
             '</div>';
@@ -2473,8 +2473,8 @@
       var d = appState.data;
       var sellableProds = d.products.filter(function(p) { return ['BERAS', 'DEDAK', 'SEKAM'].indexOf(p.category) !== -1; });
       openModal({
-        title: 'Input / Sinkron Pesanan Marketplace',
-        subtitle: 'Otomatis memotong stok beras, mencatat komisi admin & menambah saldo rekening bank',
+        title: 'Input Pesanan Marketplace',
+        subtitle: 'Catat order marketplace secara manual, potong stok, hitung biaya admin, dan catat penerimaan bersih',
         icon: 'store',
         maxWidth: 'max-w-lg',
         bodyHtml: '<form id="mpOrderForm" class="space-y-3.5 text-xs">' +
@@ -2513,7 +2513,7 @@
         return;
       }
       closeModal();
-      showToast('success', res.message || 'Pesanan marketplace berhasil disinkronkan.');
+      showToast('success', res.message || 'Pesanan marketplace berhasil dicatat.');
       await refreshBootstrapData(true);
       navigate('marketplace');
     }
@@ -3364,20 +3364,32 @@
       showToast('success', 'File Excel ' + key + ' berhasil diunduh.');
     }
 
-    function exportFullDatabaseExcel() {
+    async function exportFullDatabaseExcel() {
       if (typeof XLSX === 'undefined') {
         showToast('error', 'Library Excel belum siap.');
         return;
       }
-      var d = appState.data;
+      var res = await callBackend('system.export', {});
+      if (!res || !res.success || !res.data || !res.data.tables) {
+        showToast('error', (res && res.message) || 'Gagal menyiapkan backup database.');
+        return;
+      }
       var wb = XLSX.utils.book_new();
-      var sheets = ['products', 'inventory', 'stockLedger', 'purchases', 'productions', 'sales', 'customers', 'suppliers', 'accounts', 'receivables', 'payables', 'expenses'];
-      sheets.forEach(function(k) {
-        var ws = XLSX.utils.json_to_sheet(d[k] || []);
-        XLSX.utils.book_append_sheet(wb, ws, k.toUpperCase().slice(0, 30));
+      var meta = [
+        ['PENGGILINGAN PADI MUBAROK - BACKUP DATABASE'],
+        ['Waktu Ekspor', res.data.exportedAt || getTodayStr()],
+        ['Versi Sistem', res.data.version || ''],
+        ['Cakupan', 'Seluruh tabel operasional; data autentikasi rahasia tidak disertakan.'],
+        ['Tabel Dikecualikan', (res.data.excludedTables || []).join(', ')]
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(meta), 'INFO_BACKUP');
+      Object.keys(res.data.tables).forEach(function(name) {
+        var rows = res.data.tables[name] || [];
+        var ws = rows.length ? XLSX.utils.json_to_sheet(rows) : XLSX.utils.aoa_to_sheet([['Tidak ada data']]);
+        XLSX.utils.book_append_sheet(wb, ws, String(name).toUpperCase().slice(0, 31));
       });
-      XLSX.writeFile(wb, 'BACKUP_RMMS_MUBAROK_' + getTodayStr() + '.xlsx');
-      showToast('success', 'Backup penuh database RMMS (.xlsx) berhasil diunduh.');
+      XLSX.writeFile(wb, 'BACKUP_LENGKAP_RMMS_MUBAROK_' + getTodayStr() + '.xlsx');
+      showToast('success', 'Backup lengkap berhasil diunduh. Seluruh tabel operasional disertakan tanpa hash password dan token sesi.');
     }
 
     // ========================================================================
