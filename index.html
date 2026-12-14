@@ -1973,7 +1973,7 @@
         bodyHtml: '<form id="prodForm" class="space-y-4 text-xs">' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
           '<div><label class="block font-bold text-slate-700 mb-1">Tanggal Penggilingan</label><input name="date" type="date" value="' + getTodayStr() + '" required class="w-full px-3 py-2 rounded-xl border border-slate-300" /></div>' +
-          '<div><label class="block font-bold text-slate-700 mb-1">Gudang Asal Gabah</label><select name="warehouseId" class="w-full px-3 py-2 rounded-xl border border-slate-300">' +
+          '<div><label class="block font-bold text-slate-700 mb-1">Gudang Asal Gabah</label><select name="warehouseId" onchange="recalcProduction()" class="w-full px-3 py-2 rounded-xl border border-slate-300">' +
           d.warehouses.map(function(w) { return '<option value="' + escHtml(w.id) + '">' + escHtml(w.name) + '</option>'; }).join('') +
           '</select></div></div>' +
           '<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">' +
@@ -2017,6 +2017,11 @@
       var inputProdId = document.getElementById('prdInputProd').value;
       var berasProdId = document.getElementById('prdBerasProd').value;
       var gabahProd = getProductById(inputProdId);
+      var selectedWarehouseId = document.querySelector('#prodForm select[name="warehouseId"]').value;
+      var sourceStock = (appState.data.inventory || []).find(function(st) {
+        return st.productId === inputProdId && st.warehouseId === selectedWarehouseId;
+      });
+      var gabahUnitCost = sourceStock && Number(sourceStock.avgCost) > 0 ? Number(sourceStock.avgCost) : (Number(gabahProd && gabahProd.avgCost) || 0);
       var berasProd = getProductById(berasProdId);
       var allProducts = (appState.data && appState.data.products) || [];
       var dedakProd = allProducts.find(function(p) {
@@ -2037,7 +2042,7 @@
         (Number(document.getElementById('costDry').value) || 0) +
         (Number(document.getElementById('costOther').value) || 0);
 
-      var totalProdCost = (gabahQty * gabahProd.avgCost) + convCosts;
+      var totalProdCost = (gabahQty * gabahUnitCost) + convCosts;
       var valB = bQty * berasProd.sellPrice;
       var valD = dQty * dedakProd.sellPrice;
       var valS = sQty * sekamProd.sellPrice;
