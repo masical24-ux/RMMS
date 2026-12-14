@@ -1993,10 +1993,19 @@ function _rmmsCreateProduction_(data, user) {
     return _rmmsErr_('Input gabah harus > 0 dan total output tidak boleh melebihi input gabah.');
   }
 
-  var stocks = _rmmsReadAll_('STOCKS').filter(function(s) { return s.product_id === inputProdId; });
-  var availGabah = stocks.reduce(function(a, b) { return a + (Number(b.qty_on_hand) || 0); }, 0);
-  if (gabahInput > availGabah) {
-    return _rmmsErr_('Stok gabah tidak mencukupi (Tersedia: ' + availGabah + ' kg).');
+  // Validasi stok hanya pada gudang asal yang dipilih, bukan gabungan semua gudang.
+  var sourceStock = _rmmsReadAll_('STOCKS').find(function(st) {
+    return String(st.product_id || '').trim() === inputProdId &&
+      String(st.warehouse_id || '').trim() === warehouseId;
+  });
+  var sourceQty = 0;
+  if (sourceStock) {
+    sourceQty = sourceStock.qty_on_hand !== '' && sourceStock.qty_on_hand !== null && sourceStock.qty_on_hand !== undefined
+      ? (Number(sourceStock.qty_on_hand) || 0)
+      : (Number(sourceStock.qty_kg) || 0);
+  }
+  if (gabahInput > sourceQty) {
+    return _rmmsErr_('Stok gabah di gudang asal tidak mencukupi (Tersedia: ' + sourceQty + ' kg).');
   }
 
   var products = _rmmsReadAll_('PRODUCTS');
@@ -2050,6 +2059,7 @@ function _rmmsCreateProduction_(data, user) {
     production_id: batchId,
     production_date: dateStr,
     warehouse_id: warehouseId,
+    target_warehouse_id: outputWarehouseId,
     input_product_id: inputProdId,
     input_qty: gabahInput,
     input_unit_cost: gabahUnitCost,
@@ -2072,6 +2082,7 @@ function _rmmsCreateProduction_(data, user) {
       output_id: _rmmsNextId_('PRODUCTION_OUTPUTS', 'output_id', 'OUT'),
       production_id: batchId,
       product_id: berasProdId,
+      warehouse_id: outputWarehouseId,
       output_type: 'BERAS',
       qty_kg: berasQty,
       yield_pct: yieldBerasPct,
@@ -2092,7 +2103,8 @@ function _rmmsCreateProduction_(data, user) {
     _rmmsAppendRow_('PRODUCTION_OUTPUTS', {
       output_id: _rmmsNextId_('PRODUCTION_OUTPUTS', 'output_id', 'OUT'),
       production_id: batchId,
-      product_id: 'PRD-0005',
+      product_id: dedakProd.product_id,
+      warehouse_id: outputWarehouseId,
       output_type: 'DEDAK',
       qty_kg: dedakQty,
       yield_pct: Number(((dedakQty / gabahInput) * 100).toFixed(2)),
@@ -2113,7 +2125,8 @@ function _rmmsCreateProduction_(data, user) {
     _rmmsAppendRow_('PRODUCTION_OUTPUTS', {
       output_id: _rmmsNextId_('PRODUCTION_OUTPUTS', 'output_id', 'OUT'),
       production_id: batchId,
-      product_id: 'PRD-0006',
+      product_id: sekamProd.product_id,
+      warehouse_id: outputWarehouseId,
       output_type: 'SEKAM',
       qty_kg: sekamQty,
       yield_pct: Number(((sekamQty / gabahInput) * 100).toFixed(2)),
