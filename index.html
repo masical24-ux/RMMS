@@ -422,7 +422,7 @@
       { id: 'production', label: 'Produksi / Giling', icon: 'cog', group: 'OPERASIONAL', roles: ['OWNER', 'ADMIN', 'OPERATOR_PRODUKSI'] },
       { id: 'costing', label: 'HPP & Costing', icon: 'calculator', group: 'OPERASIONAL', roles: ['OWNER', 'ADMIN', 'OPERATOR_PRODUKSI'] },
       { id: 'sales', label: 'Penjualan & Struk', icon: 'shopping-bag', group: 'PENJUALAN', roles: ['OWNER', 'ADMIN', 'KASIR'] },
-      { id: 'marketplace', label: 'Integrasi Marketplace', icon: 'store', group: 'PENJUALAN', badge: 'LIVE', roles: ['OWNER', 'ADMIN', 'KASIR'] },
+      { id: 'marketplace', label: 'Marketplace (Pencatatan)', icon: 'store', group: 'PENJUALAN', roles: ['OWNER', 'ADMIN', 'KASIR'] },
       { id: 'customers', label: 'Data Pelanggan', icon: 'users', group: 'MASTER DATA', roles: ['OWNER', 'ADMIN', 'KASIR'] },
       { id: 'suppliers', label: 'Supplier / Petani', icon: 'tractor', group: 'MASTER DATA', roles: ['OWNER', 'ADMIN'] },
       { id: 'finance', label: 'Keuangan (Kas/Bank)', icon: 'landmark', group: 'KEUANGAN', roles: ['OWNER', 'ADMIN'] },
@@ -1210,7 +1210,7 @@
         '<div>' +
         '<div class="flex items-center gap-2"><span class="px-2.5 py-0.5 rounded-full bg-gold-500/25 border border-gold-400/40 text-gold-300 text-[11px] font-bold">ADMINISTRATOR OPERASIONAL</span><span class="text-xs text-emerald-200">' + today + '</span></div>' +
         '<h2 class="text-lg sm:text-xl font-extrabold mt-1">Pusat Kontrol Operasional Penggilingan Padi Mubarok</h2>' +
-        '<p class="text-xs text-emerald-100 mt-0.5">Kelola transaksi pembelian gabah, batch penggilingan, sinkronisasi marketplace, stok gudang &amp; akun pengguna.</p>' +
+        '<p class="text-xs text-emerald-100 mt-0.5">Kelola transaksi pembelian gabah, batch penggilingan, pencatatan pesanan marketplace, stok gudang &amp; akun pengguna.</p>' +
         '</div>' +
         '<div class="flex flex-wrap gap-2">' +
         '<button onclick="openPurchaseModal()" class="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-bold flex items-center gap-1.5"><i data-lucide="truck" class="w-4 h-4 text-gold-300"></i> Beli Gabah</button>' +
