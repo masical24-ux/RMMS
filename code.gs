@@ -2017,12 +2017,37 @@ function _rmmsVoidPurchase_(data, user) {
   var items = _rmmsReadAll_('PURCHASE_ITEMS').filter(function(i) { return i.purchase_id === purId; });
   var item = items[0];
   var prodId = item ? item.product_id : 'PRD-0001';
-  var netto = Number(pur.total_net) || 0;
+  var netto = Number(pur.total_net) || (item ? Number(item.net_weight) : 0);
+  var warehouseId = String(pur.warehouse_id || 'WH-0001');
+  var sourceStock = _rmmsReadAll_('STOCKS').find(function(st) {
+    return String(st.product_id) === String(prodId) && String(st.warehouse_id) === warehouseId;
+  });
+  var available = sourceStock ? (sourceStock.qty_on_hand !== '' && sourceStock.qty_on_hand !== null && sourceStock.qty_on_hand !== undefined
+    ? (Number(sourceStock.qty_on_hand) || 0)
+    : (Number(sourceStock.qty_kg) || 0)) : 0;
+  if (available < netto) {
+    return _rmmsErr_('Pembelian tidak dapat dibatalkan karena stok di gudang asal tidak mencukupi. Stok tersedia: ' + available + ' kg. Kembalikan stok ke gudang asal terlebih dahulu.');
+  }
 
-  var stocks = _rmmsReadAll_('STOCKS').filter(function(s) { return s.product_id === prodId; });
-  var totalAvail = stocks.reduce(function(a, b) { return a + (Number(b.qty_on_hand) || 0); }, 0);
-  if (totalAvail < netto) {
-    return _rmmsErr_('Stok gabah tidak cukup untuk pembatalan karena sudah terpakai produksi.');
+  var paymentMethod = String(pur.payment_method || 'TUNAI').toUpperCase();
+  var payable = null;
+  var supplier = null;
+  if (paymentMethod === 'KREDIT') {
+    payable = _rmmsReadAll_('PAYABLES').find(function(p) { return p.purchase_id === purId; }) || null;
+    if (!payable) return _rmmsErr_('Data utang pembelian tidak ditemukan. Pembatalan dihentikan agar saldo supplier tidak salah.');
+    var payments = _rmmsReadAll_('PAYABLE_PAYMENTS').filter(function(p) { return p.payable_id === payable.payable_id; });
+    if (payments.length > 0 || (Number(payable.paid_amount) || 0) > 0) {
+      return _rmmsErr_('Pembelian ini sudah memiliki pembayaran utang. Selesaikan pembalikan pembayaran terlebih dahulu sebelum membatalkan.');
+    }
+    supplier = _rmmsReadAll_('SUPPLIERS').find(function(s) { return s.supplier_id === pur.supplier_id; }) || null;
+  } else if (paymentMethod === 'TUNAI' || paymentMethod === 'TRANSFER') {
+    var cashAccountId = paymentMethod === 'TRANSFER' ? 'ACC-0002' : 'ACC-0001';
+    var refundAmount = Number(pur.paid_amount);
+    if (!(refundAmount > 0)) refundAmount = Number(pur.total_amount) || 0;
+    var cashError = _rmmsCashMovementError_(cashAccountId, refundAmount, 'IN');
+    if (cashError) return _rmmsErr_(cashError);
+  } else {
+    return _rmmsErr_('Metode pembayaran pembelian tidak dikenali. Pembatalan dihentikan untuk menjaga saldo kas.');
   }
 
   _rmmsUpdateRow_('PURCHASES', pur._rowIndex, { status: 'VOID' });
@@ -2030,15 +2055,39 @@ function _rmmsVoidPurchase_(data, user) {
     refType: 'PURCHASE_VOID',
     refId: purId + '-REV',
     productId: prodId,
-    warehouseId: pur.warehouse_id || 'WH-0001',
+    warehouseId: warehouseId,
     qtyDelta: -netto,
     unitCost: 0,
     note: 'Reversal Pembelian ' + purId
   }, user);
 
+  if (paymentMethod === 'KREDIT') {
+    _rmmsUpdateRow_('PAYABLES', payable._rowIndex, {
+      status: 'VOID',
+      balance: 0
+    });
+    if (supplier) {
+      _rmmsUpdateRow_('SUPPLIERS', supplier._rowIndex, {
+        payable_balance: Math.max(0, (Number(supplier.payable_balance) || 0) - (Number(payable.balance) || Number(payable.total_amount) || 0))
+      });
+    }
+  } else {
+    var refundAmountFinal = Number(pur.paid_amount);
+    if (!(refundAmountFinal > 0)) refundAmountFinal = Number(pur.total_amount) || 0;
+    _rmmsAdjustCashAndJournal_({
+      accountId: paymentMethod === 'TRANSFER' ? 'ACC-0002' : 'ACC-0001',
+      direction: 'IN',
+      date: _rmmsTodayStr_(),
+      refType: 'PURCHASE_VOID',
+      refId: purId + '-REFUND',
+      amount: refundAmountFinal,
+      note: 'Pengembalian pembayaran pembelian ' + purId
+    }, user);
+  }
+
   SpreadsheetApp.flush();
-  _rmmsLogAudit_(user, 'PURCHASE', 'VOID', 'Pembatalan pembelian ' + purId);
-  return _rmmsOk_(null, 'Pembelian ' + purId + ' berhasil dibatalkan.');
+  _rmmsLogAudit_(user, 'PURCHASE', 'VOID', 'Pembatalan pembelian ' + purId + ' beserta pembalikan stok dan pembayaran');
+  return _rmmsOk_(null, 'Pembelian ' + purId + ' berhasil dibatalkan beserta pembalikan stok dan saldo terkait.');
 }
 
 function _rmmsGetWarehouseIdByType_(warehouseType) {
