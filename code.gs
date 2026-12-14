@@ -3014,12 +3014,24 @@ function _rmmsExportDatabase_(user) {
       return clean;
     });
   }
+  tables.USER_DIRECTORY = _rmmsReadAll_('USERS').map(function(row) {
+    return {
+      user_id: row.user_id,
+      username: row.username,
+      full_name: row.full_name,
+      role: row.role,
+      is_active: row.is_active,
+      status: row.status,
+      created_at: row.created_at,
+      updated_at: row.updated_at
+    };
+  });
   _rmmsLogAudit_(user, 'SYSTEM', 'EXPORT', 'Backup database lengkap diekspor (' + tableNames.length + ' tabel operasional)');
   return _rmmsOk_({
     exportedAt: _rmmsNowStr_(),
     version: '3.5-FINAL',
     tables: tables,
-    excludedTables: ['USERS', 'SESSIONS']
+    excludedTables: ['SESSIONS', 'password_hash', 'pin_hash', 'salt']
   }, 'Data operasional berhasil disiapkan untuk backup lengkap. Data autentikasi rahasia tidak disertakan.');
 }
 
