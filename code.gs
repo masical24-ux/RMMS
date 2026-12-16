@@ -57,6 +57,63 @@ function doGet(e) {
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
 }
 
+
+/**
+ * Endpoint JSON untuk frontend Vercel.
+ * Hanya menerima request dari server proxy yang mengetahui secret.
+ * Secret disimpan di Apps Script Script Properties:
+ * RMMS_VERCEL_PROXY_SECRET
+ */
+function doPost(e) {
+  var output;
+  try {
+    var raw = e && e.postData && e.postData.contents ? e.postData.contents : '';
+    if (!raw) throw new Error('Body request kosong.');
+
+    var request;
+    try {
+      request = JSON.parse(raw);
+    } catch (parseError) {
+      throw new Error('Format JSON tidak valid.');
+    }
+
+    var props = PropertiesService.getScriptProperties();
+    var expectedSecret = String(props.getProperty('RMMS_VERCEL_PROXY_SECRET') || '');
+    var suppliedSecret = String(request.proxySecret || '');
+
+    if (!expectedSecret) {
+      throw new Error('Konfigurasi keamanan API belum selesai.');
+    }
+
+    // Perbandingan constant-time sederhana untuk menghindari early-exit.
+    var mismatch = expectedSecret.length ^ suppliedSecret.length;
+    var compareLength = Math.max(expectedSecret.length, suppliedSecret.length);
+    for (var i = 0; i < compareLength; i++) {
+      mismatch |= (expectedSecret.charCodeAt(i) || 0) ^ (suppliedSecret.charCodeAt(i) || 0);
+    }
+    if (mismatch !== 0) {
+      throw new Error('Akses API tidak diizinkan.');
+    }
+
+    var endpoint = String(request.endpoint || '').trim();
+    if (!endpoint || endpoint.length > 100) {
+      throw new Error('Endpoint API tidak valid.');
+    }
+
+    var payload = request.payload && typeof request.payload === 'object' ? request.payload : {};
+    var token = String(request.token || '');
+    var result = rmmsApiGateway(endpoint, payload, token);
+    output = ContentService
+      .createTextOutput(JSON.stringify(result || _rmmsErr_('Server tidak mengembalikan respons.')))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    output = ContentService
+      .createTextOutput(JSON.stringify(_rmmsErr_(err && err.message ? err.message : 'Terjadi kesalahan API.')))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+  return output;
+}
+
 /**
  * Gateway utama tunggal yang dipanggil dari frontend via google.script.run
  */
