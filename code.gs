@@ -377,14 +377,25 @@ function _rmmsReadAll_(sheetName) {
   if (Object.prototype.hasOwnProperty.call(RMMS_REQUEST_READ_CACHE_, cacheKey)) {
     return RMMS_REQUEST_READ_CACHE_[cacheKey].map(function(row) { return Object.assign({}, row); });
   }
-  var sheet = _rmmsEnsureSheet_(sheetName);
-  var lastRow = sheet.getLastRow();
-  var lastCol = sheet.getLastColumn();
-  if (lastRow < 2 || lastCol < 1) {
+
+  // Jalur baca ringan: hindari pemeriksaan/penulisan header pada setiap sheet
+  // ketika bootstrap. Pemeriksaan skema tetap tersedia melalui _rmmsEnsureSheet_
+  // untuk proses tulis dan setup.
+  var sheet = RMMS_REQUEST_SHEET_CACHE_[cacheKey];
+  if (!sheet) {
+    sheet = _rmmsGetSpreadsheet_().getSheetByName(cacheKey);
+    if (!sheet) sheet = _rmmsEnsureSheet_(cacheKey);
+    else RMMS_REQUEST_SHEET_CACHE_[cacheKey] = sheet;
+  }
+
+  // getDataRange mengurangi panggilan Spreadsheet service dibandingkan
+  // getLastRow + getLastColumn + getRange untuk setiap sheet.
+  var values = sheet.getDataRange().getValues();
+  if (!values || values.length < 2 || !values[0] || values[0].length < 1) {
     RMMS_REQUEST_READ_CACHE_[cacheKey] = [];
     return [];
   }
-  var values = sheet.getRange(1, 1, lastRow, lastCol).getValues();
+
   var headers = values[0].map(function(h) { return String(h || '').trim(); });
   var rows = [];
   for (var r = 1; r < values.length; r++) {
