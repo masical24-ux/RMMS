@@ -61,6 +61,9 @@ function doGet(e) {
  * Gateway utama tunggal yang dipanggil dari frontend via google.script.run
  */
 function rmmsApiGateway(endpoint, payload, token) {
+  var requestStartedAt = Date.now();
+  var lockWaitMs = 0;
+  var endpointName = String(endpoint || '').trim();
   var lock = LockService.getScriptLock();
   var hasLock = false;
   RMMS_REQUEST_READ_CACHE_ = {};
@@ -79,10 +82,12 @@ function rmmsApiGateway(endpoint, payload, token) {
       'users.delete', 'auth.pin.set', 'system.resetDemo',
       'market.updateManual'
     ];
-    var ep = String(endpoint || '').trim();
+    var ep = endpointName;
     var data = payload || {};
     if (writeOps.indexOf(ep) !== -1) {
+      var lockStartedAt = Date.now();
       hasLock = lock.tryLock(15000);
+      lockWaitMs = Date.now() - lockStartedAt;
       if (!hasLock) return _rmmsErr_('Server sedang memproses transaksi lain. Silakan coba kembali beberapa saat lagi.');
     }
 
@@ -234,6 +239,13 @@ function rmmsApiGateway(endpoint, payload, token) {
     if (hasLock) {
       try { lock.releaseLock(); } catch (e2) {}
     }
+    try {
+      Logger.log('[RMMS_PERF] ' + JSON.stringify({
+        endpoint: endpointName,
+        durationMs: Date.now() - requestStartedAt,
+        lockWaitMs: lockWaitMs
+      }));
+    } catch (logError) {}
     RMMS_REQUEST_READ_CACHE_ = {};
     RMMS_REQUEST_SPREADSHEET_ = null;
     RMMS_REQUEST_SHEET_CACHE_ = {};
