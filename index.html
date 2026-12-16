@@ -478,27 +478,54 @@
     // ========================================================================
     function callBackend(endpoint, payload, silent) {
       return new Promise(function(resolve) {
-        if (!IS_GAS_ENV) {
-          resolve({ success: false, message: 'Buka aplikasi melalui URL Web App Google Apps Script.', data: null });
+        if (!silent) showLoader('Menghubungkan ke Google Sheets...');
+
+        // Mode lama tetap dipertahankan agar deployment Apps Script dapat menjadi jalur rollback.
+        if (IS_GAS_ENV) {
+          var token = (appState.currentUser && appState.currentUser.token) ? String(appState.currentUser.token) : '';
+          google.script.run
+            .withSuccessHandler(function(res) {
+              if (!silent) hideLoader();
+              if (res && res.success === false && String(res.message || '').indexOf('Sesi login tidak valid') !== -1) {
+                forceRedirectToLogin(res.message);
+              }
+              resolve(res || { success: false, message: 'Server tidak mengembalikan respons.', data: null });
+            })
+            .withFailureHandler(function(err) {
+              if (!silent) hideLoader();
+              var msg = (err && err.message) ? err.message : String(err || 'Kesalahan server');
+              showToast('error', 'Kesalahan Server: ' + msg);
+              resolve({ success: false, message: msg, data: null });
+            })
+            .rmmsApiGateway(endpoint, payload || {}, token);
           return;
         }
-        if (!silent) showLoader('Menghubungkan ke Google Sheets...');
-        var token = (appState.currentUser && appState.currentUser.token) ? String(appState.currentUser.token) : '';
-        google.script.run
-          .withSuccessHandler(function(res) {
+
+        // Mode Vercel: token sesi disimpan pada cookie HttpOnly oleh API proxy.
+        fetch('/api/rmms', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: endpoint, payload: payload || {} })
+        })
+          .then(function(response) {
+            return response.json().catch(function() {
+              throw new Error('Respons API tidak dapat dibaca.');
+            });
+          })
+          .then(function(res) {
             if (!silent) hideLoader();
             if (res && res.success === false && String(res.message || '').indexOf('Sesi login tidak valid') !== -1) {
               forceRedirectToLogin(res.message);
             }
             resolve(res || { success: false, message: 'Server tidak mengembalikan respons.', data: null });
           })
-          .withFailureHandler(function(err) {
+          .catch(function(err) {
             if (!silent) hideLoader();
-            var msg = (err && err.message) ? err.message : String(err || 'Kesalahan server');
-            showToast('error', 'Kesalahan Server: ' + msg);
+            var msg = (err && err.message) ? err.message : 'Koneksi ke server RMMS gagal.';
+            if (!silent) showToast('error', 'Kesalahan Server: ' + msg);
             resolve({ success: false, message: msg, data: null });
-          })
-          .rmmsApiGateway(endpoint, payload || {}, token);
+          });
       });
     }
 
@@ -814,8 +841,11 @@
       }
 
       appState.currentUser = res.data;
+      // Token hanya disimpan lokal pada mode Apps Script lama.
+      // Di Vercel, sesi berada di cookie HttpOnly dan tidak dapat dibaca JavaScript.
       try {
-        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(res.data));
+        if (IS_GAS_ENV) localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(res.data));
+        else localStorage.removeItem(SESSION_STORAGE_KEY);
       } catch (err) {}
 
       document.getElementById('loginUsername').value = '';
@@ -3406,22 +3436,28 @@
       var dot = document.getElementById('serverConnDot');
       var lbl = document.getElementById('serverConnLabel');
 
-      if (!IS_GAS_ENV) {
-        if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
-        if (lbl) lbl.textContent = 'Preview Mode: Buka lewat URL Web App Google Apps Script';
-        return;
-      }
-
       var ping = await callBackend('system.ping', {}, true);
       if (ping && ping.success) {
         if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
         if (lbl) lbl.textContent = 'Terhubung ke Google Sheets Database';
       } else {
         if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
-        if (lbl) lbl.textContent = 'Koneksi database belum aktif';
+        if (lbl) lbl.textContent = IS_GAS_ENV ? 'Koneksi database belum aktif' : 'API Vercel belum terhubung';
       }
 
-      // Cek apakah ada sesi aktif sebelumnya yang masih valid
+      // Mode Vercel: validasi sesi langsung melalui cookie HttpOnly.
+      if (!IS_GAS_ENV) {
+        if (ping && ping.success) {
+          var cookieSession = await callBackend('auth.validate', {}, true);
+          if (cookieSession && cookieSession.success && cookieSession.data) {
+            appState.currentUser = cookieSession.data;
+            await enterWorkspaceAfterAuth();
+          }
+        }
+        return;
+      }
+
+      // Mode Apps Script lama: pertahankan pemulihan sesi dari localStorage.
       try {
         var savedRaw = localStorage.getItem(SESSION_STORAGE_KEY);
         if (savedRaw) {
