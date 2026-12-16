@@ -12,6 +12,9 @@ var RMMS_TOKEN_PREFIX = 'RMMS1.';
 var RMMS_TOKEN_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 hari
 // Cache baca hanya selama satu pemanggilan API; selalu direset pada gateway.
 var RMMS_REQUEST_READ_CACHE_ = {};
+// Cache objek Spreadsheet dan Sheet hanya selama satu request API.
+var RMMS_REQUEST_SPREADSHEET_ = null;
+var RMMS_REQUEST_SHEET_CACHE_ = {};
 
 var RMMS_SHEET_SCHEMAS = {
   USERS: ['user_id', 'username', 'full_name', 'role', 'password_hash', 'pin_hash', 'is_active', 'status', 'created_at', 'updated_at'],
@@ -61,6 +64,8 @@ function rmmsApiGateway(endpoint, payload, token) {
   var lock = LockService.getScriptLock();
   var hasLock = false;
   RMMS_REQUEST_READ_CACHE_ = {};
+  RMMS_REQUEST_SPREADSHEET_ = null;
+  RMMS_REQUEST_SHEET_CACHE_ = {};
   try {
     var writeOps = [
       'auth.login', 'auth.pinLogin', 'auth.logout',
@@ -230,6 +235,8 @@ function rmmsApiGateway(endpoint, payload, token) {
       try { lock.releaseLock(); } catch (e2) {}
     }
     RMMS_REQUEST_READ_CACHE_ = {};
+    RMMS_REQUEST_SPREADSHEET_ = null;
+    RMMS_REQUEST_SHEET_CACHE_ = {};
   }
 }
 
@@ -245,24 +252,31 @@ function apiRequest(endpoint, payload, token) {
 // ============================================================================
 
 function _rmmsGetSpreadsheet_() {
+  if (RMMS_REQUEST_SPREADSHEET_) return RMMS_REQUEST_SPREADSHEET_;
   var props = PropertiesService.getScriptProperties();
   var ssId = props.getProperty('RMMS_SPREADSHEET_ID');
   if (ssId) {
     try {
-      return SpreadsheetApp.openById(ssId);
+      RMMS_REQUEST_SPREADSHEET_ = SpreadsheetApp.openById(ssId);
+      return RMMS_REQUEST_SPREADSHEET_;
     } catch (e) {}
   }
   var active = SpreadsheetApp.getActiveSpreadsheet();
   if (active) {
     props.setProperty('RMMS_SPREADSHEET_ID', active.getId());
-    return active;
+    RMMS_REQUEST_SPREADSHEET_ = active;
+    return RMMS_REQUEST_SPREADSHEET_;
   }
   throw new Error('Spreadsheet database tidak ditemukan. Jalankan setupDatabase() di setup.gs terlebih dahulu.');
 }
 
 function _rmmsEnsureSheet_(sheetName) {
+  var cacheKey = String(sheetName || '').trim();
+  if (Object.prototype.hasOwnProperty.call(RMMS_REQUEST_SHEET_CACHE_, cacheKey)) {
+    return RMMS_REQUEST_SHEET_CACHE_[cacheKey];
+  }
   var ss = _rmmsGetSpreadsheet_();
-  var sheet = ss.getSheetByName(sheetName);
+  var sheet = ss.getSheetByName(cacheKey);
   var expectedHeaders = RMMS_SHEET_SCHEMAS[sheetName] || [];
   if (!sheet) {
     sheet = ss.insertSheet(sheetName);
@@ -271,6 +285,7 @@ function _rmmsEnsureSheet_(sheetName) {
       sheet.getRange(1, 1, 1, expectedHeaders.length).setFontWeight('bold').setBackground('#0f3d2e').setFontColor('#ffffff');
       sheet.setFrozenRows(1);
     }
+    RMMS_REQUEST_SHEET_CACHE_[cacheKey] = sheet;
     return sheet;
   }
   var lastCol = sheet.getLastColumn();
@@ -278,6 +293,7 @@ function _rmmsEnsureSheet_(sheetName) {
     sheet.getRange(1, 1, 1, expectedHeaders.length).setValues([expectedHeaders]);
     sheet.getRange(1, 1, 1, expectedHeaders.length).setFontWeight('bold').setBackground('#0f3d2e').setFontColor('#ffffff');
     sheet.setFrozenRows(1);
+    RMMS_REQUEST_SHEET_CACHE_[cacheKey] = sheet;
     return sheet;
   }
   if (expectedHeaders.length > 0) {
@@ -292,6 +308,7 @@ function _rmmsEnsureSheet_(sheetName) {
       sheet.getRange(1, lastCol + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
     }
   }
+  RMMS_REQUEST_SHEET_CACHE_[cacheKey] = sheet;
   return sheet;
 }
 
