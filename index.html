@@ -1856,7 +1856,28 @@
       var role = appState.currentUser.role;
       var canAdjust = ['OWNER', 'ADMIN', 'OPERATOR_PRODUKSI'].indexOf(role) !== -1;
       var hideCostForKasir = role === 'KASIR';
-      var totalValuation = d.inventory.reduce(function(sum, i) { return sum + (i.qty * i.avgCost); }, 0);
+      var getExpectedWarehouseType = function(product) {
+        if (!product) return '';
+        var name = String(product.name || '').toUpperCase();
+        var category = String(product.category || '').toUpperCase();
+        if (name.indexOf('GABAH') !== -1 || category === 'BAHAN_BAKU' && name.indexOf('GABAH') !== -1) return 'GABAH';
+        if (name.indexOf('BERAS') !== -1) return 'BERAS';
+        if (name.indexOf('DEDAK') !== -1 || name.indexOf('BEKATUL') !== -1 || name.indexOf('SEKAM') !== -1) return 'TAMBAHAN';
+        return '';
+      };
+      var operationalInventory = [];
+      var unmappedInventory = [];
+      d.inventory.forEach(function(inv) {
+        var product = getProductById(inv.productId);
+        var warehouse = d.warehouses.find(function(w) { return w.id === inv.warehouseId; });
+        var expectedType = getExpectedWarehouseType(product);
+        if (warehouse && warehouse.isActive !== false && expectedType && String(warehouse.type || '').toUpperCase() === expectedType) {
+          operationalInventory.push(inv);
+        } else {
+          unmappedInventory.push({ inventory: inv, product: product, warehouse: warehouse, expectedType: expectedType });
+        }
+      });
+      var totalValuation = operationalInventory.reduce(function(sum, i) { return sum + (i.qty * i.avgCost); }, 0);
       var meta = getPagedAndSortedList('stockLedger', d.stockLedger, 'timestamp');
       var currentQuery = (appState.tableState['stockLedger'] && appState.tableState['stockLedger'].query) || '';
 
@@ -1872,7 +1893,7 @@
         '</div></div>' +
 
         '<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">' +
-        d.inventory.map(function(inv) {
+        operationalInventory.map(function(inv) {
           var prod = getProductById(inv.productId);
           var wh = d.warehouses.find(function(w) { return w.id === inv.warehouseId; });
           var isLow = inv.qty <= prod.minStock;
@@ -1887,8 +1908,20 @@
             '</div></div>';
         }).join('') +
         '</div>' +
-
-        '<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">' +
+        (unmappedInventory.length
+          ? '<div class="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4">' +
+            '<div class="flex items-start gap-2"><i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 shrink-0"></i><div><h3 class="text-sm font-extrabold text-amber-900">Saldo Gudang Lama / Belum Terpetakan</h3><p class="text-xs text-amber-800 mt-1">Data berikut tidak dimasukkan ke ringkasan stok operasional karena gudang tidak aktif, belum dikenali, atau jenis gudangnya tidak sesuai dengan produk. Riwayatnya tetap dipertahankan.</p></div></div>' +
+            '<div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-2">' +
+            unmappedInventory.map(function(item) {
+              var inv = item.inventory;
+              var productName = item.product ? item.product.name : inv.productId;
+              var warehouseName = item.warehouse ? item.warehouse.name : inv.warehouseId;
+              var reason = !item.warehouse ? 'Gudang tidak terdaftar' : item.warehouse.isActive === false ? 'Gudang nonaktif' : !item.expectedType ? 'Jenis produk belum dikenali' : 'Seharusnya gudang ' + item.expectedType;
+              return '<div class="rounded-xl bg-white/80 border border-amber-200 p-3"><div class="text-xs font-bold text-slate-800">' + escHtml(productName) + '</div><div class="text-[11px] text-slate-600 mt-0.5">' + escHtml(warehouseName) + '</div><div class="flex justify-between gap-2 mt-2"><span class="text-[10px] font-semibold text-amber-800">' + escHtml(reason) + '</span><span class="text-xs font-extrabold tabular-nums text-slate-800">' + formatWeight(inv.qty) + '</span></div></div>';
+            }).join('') +
+            '</div></div>'
+          : '') +
+        '<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden mt-4">' +
         '<div class="px-5 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2"><h3 class="text-sm font-bold text-slate-900">Kartu Stok &amp; Riwayat Pergerakan Barang</h3>' +
         '<input type="text" value="' + escHtml(currentQuery) + '" oninput="updateTableQuery(\'stockLedger\', this.value)" placeholder="Filter referensi / produk..." class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs outline-none focus:border-emerald-500" /></div>' +
         '<div class="overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-50 text-slate-600 font-bold uppercase border-b border-slate-200"><tr>' +
