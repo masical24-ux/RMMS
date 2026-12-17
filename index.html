@@ -1372,10 +1372,10 @@
       var todayOffline = todaySales.filter(function(s) { return s.channel === 'OFFLINE'; }).reduce(function(a, b) { return a + b.totalAmount; }, 0);
       var todayMp = todaySales.filter(function(s) { return s.channel !== 'OFFLINE'; }).reduce(function(a, b) { return a + b.totalAmount; }, 0);
 
-      var stokPrem = getTotalStockByProduct('PRD-0003');
-      var stokMed = getTotalStockByProduct('PRD-0004');
-      var stokDedak = getTotalStockByProduct('PRD-0005');
-      var stokSekam = getTotalStockByProduct('PRD-0006');
+      var stokPrem = getTotalStockByProduct('PRD-BERAS-PREM');
+      var stokMed = getTotalStockByProduct('PRD-BERAS-MED');
+      var stokDedak = getTotalStockByProduct('PRD-DEDAK-HLS');
+      var stokSekam = getTotalStockByProduct('PRD-SEKAM-MTH');
       var totalReceivables = d.receivables.reduce(function(a, b) { return a + b.balance; }, 0);
       var kasTunai = d.accounts.find(function(a) { return a.type === 'KAS'; }) || { balance: 0 };
 
