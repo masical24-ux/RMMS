@@ -898,7 +898,7 @@ function _rmmsBootstrap_(user) {
       name: w.warehouse_name,
       location: w.location,
       type: String(_rmmsGetField_(w, ['warehouse_type', 'type', 'jenis_gudang']) || '').trim().toUpperCase(),
-      isActive: _rmmsIsActiveFlag_(w.is_active)
+      isActive: _rmmsIsWarehouseActive_(w)
     };
   });
 
@@ -2229,17 +2229,19 @@ function _rmmsVoidPurchase_(data, user) {
   return _rmmsOk_(null, 'Pembelian ' + purId + ' berhasil dibatalkan beserta pembalikan stok dan saldo terkait.');
 }
 
+function _rmmsIsWarehouseActive_(warehouse) {
+  if (!warehouse) return false;
+  var active = _rmmsGetField_(warehouse, ['is_active', 'active']);
+  if (active !== '') return _rmmsIsActiveFlag_(active);
+  return _rmmsIsActiveFlag_(_rmmsGetField_(warehouse, ['status', 'warehouse_status']));
+}
+
 function _rmmsGetWarehouseIdByType_(warehouseType) {
   var wantedType = String(warehouseType || '').trim().toUpperCase();
   var warehouses = _rmmsReadAll_('WAREHOUSES');
   var found = warehouses.find(function(w) {
     var type = String(_rmmsGetField_(w, ['warehouse_type', 'type', 'jenis_gudang']) || '').trim().toUpperCase();
-    var status = String(_rmmsGetField_(w, ['status']) || '').trim().toUpperCase();
-    var active = _rmmsGetField_(w, ['is_active', 'active']);
-    var isActive = active === '' || active === null || active === undefined
-      ? (!status || status === 'ACTIVE' || status === 'AKTIF')
-      : (active === true || String(active).trim() === '1' || String(active).trim().toUpperCase() === 'TRUE');
-    return type === wantedType && isActive;
+    return type === wantedType && _rmmsIsWarehouseActive_(w);
   });
   return found ? String(_rmmsGetField_(found, ['warehouse_id', 'id']) || '').trim() : '';
 }
@@ -2265,7 +2267,7 @@ function _rmmsRequireActiveWarehouseType_(warehouseId, expectedType, label) {
   var warehouse = _rmmsReadAll_('WAREHOUSES').find(function(w) {
     return String(w.warehouse_id || '').trim() === String(warehouseId || '').trim();
   });
-  if (!warehouse || !_rmmsIsActiveFlag_(warehouse.is_active)) throw new Error((label || 'Gudang') + ' tidak ditemukan atau tidak aktif.');
+  if (!warehouse || !_rmmsIsWarehouseActive_(warehouse)) throw new Error((label || 'Gudang') + ' tidak ditemukan atau tidak aktif.');
   if (_rmmsGetWarehouseType_(warehouse) !== String(expectedType || '').trim().toUpperCase()) throw new Error((label || 'Gudang') + ' harus menggunakan gudang bertipe ' + expectedType + '.');
   return warehouse;
 }
