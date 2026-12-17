@@ -896,7 +896,9 @@ function _rmmsBootstrap_(user) {
       id: w.warehouse_id,
       code: w.warehouse_code,
       name: w.warehouse_name,
-      location: w.location
+      location: w.location,
+      type: String(_rmmsGetField_(w, ['warehouse_type', 'type', 'jenis_gudang']) || '').trim().toUpperCase(),
+      isActive: _rmmsIsActiveFlag_(w.is_active)
     };
   });
 
@@ -2064,9 +2066,10 @@ function _rmmsCreatePurchase_(data, user) {
     var purchaseCashError = _rmmsCashMovementError_(purchaseAccountId, totalAmount, 'OUT');
     if (purchaseCashError) return _rmmsErr_(purchaseCashError);
   }
-  var warehouseId = String(data.warehouseId || 'WH-0001');
-  var purchaseWarehouse = _rmmsReadAll_('WAREHOUSES').find(function(w) { return String(w.warehouse_id) === warehouseId; });
-  if (!purchaseWarehouse || !_rmmsIsActiveFlag_(purchaseWarehouse.is_active)) return _rmmsErr_('Gudang pembelian tidak ditemukan atau tidak aktif.');
+  var warehouseId = String(data.warehouseId || _rmmsGetWarehouseIdByType_('GABAH')).trim();
+  if (!warehouseId) return _rmmsErr_('Gudang bertipe GABAH belum tersedia atau tidak aktif.');
+  try { _rmmsRequireActiveWarehouseType_(warehouseId, 'GABAH', 'Gudang pembelian gabah'); }
+  catch (warehouseError) { return _rmmsErr_(warehouseError.message); }
 
   _rmmsAppendRow_('PURCHASES', {
     purchase_id: purId,
@@ -2241,15 +2244,42 @@ function _rmmsGetWarehouseIdByType_(warehouseType) {
   return found ? String(_rmmsGetField_(found, ['warehouse_id', 'id']) || '').trim() : '';
 }
 
+function _rmmsGetWarehouseType_(warehouse) {
+  return String(_rmmsGetField_(warehouse, ['warehouse_type', 'type', 'jenis_gudang']) || '').trim().toUpperCase();
+}
+
+function _rmmsGetProductWarehouseType_(product) {
+  if (!product) return '';
+  var type = String(_rmmsGetField_(product, ['product_type', 'productType', 'jenis_produk', 'tipe_produk']) || '').trim().toUpperCase();
+  var category = String(_rmmsGetField_(product, ['category', 'kategori']) || '').trim().toUpperCase();
+  var name = String(_rmmsGetField_(product, ['product_name', 'name', 'nama_produk']) || '').trim().toUpperCase();
+  var sku = String(_rmmsGetField_(product, ['sku', 'product_code', 'kode_produk']) || '').trim().toUpperCase();
+  if (_rmmsIsGabahProduct_(product) || type === 'GABAH' || category === 'GABAH') return 'GABAH';
+  if (type === 'BERAS' || category === 'BERAS' || name.indexOf('BERAS') !== -1) return 'BERAS';
+  if (type === 'DEDAK' || category === 'DEDAK' || name.indexOf('DEDAK') !== -1 || name.indexOf('BEKATUL') !== -1 || sku.indexOf('DEDAK') !== -1) return 'TAMBAHAN';
+  if (type === 'SEKAM' || category === 'SEKAM' || name.indexOf('SEKAM') !== -1 || sku.indexOf('SEKAM') !== -1) return 'TAMBAHAN';
+  return '';
+}
+
+function _rmmsRequireActiveWarehouseType_(warehouseId, expectedType, label) {
+  var warehouse = _rmmsReadAll_('WAREHOUSES').find(function(w) {
+    return String(w.warehouse_id || '').trim() === String(warehouseId || '').trim();
+  });
+  if (!warehouse || !_rmmsIsActiveFlag_(warehouse.is_active)) throw new Error((label || 'Gudang') + ' tidak ditemukan atau tidak aktif.');
+  if (_rmmsGetWarehouseType_(warehouse) !== String(expectedType || '').trim().toUpperCase()) throw new Error((label || 'Gudang') + ' harus menggunakan gudang bertipe ' + expectedType + '.');
+  return warehouse;
+}
+
 function _rmmsCreateProduction_(data, user) {
   var inputProdId = String(data.inputProductId || '').trim();
   var berasProdId = String(data.berasProductId || '').trim();
   var warehouseId = String(data.warehouseId || '').trim();
   var outputWarehouseId = _rmmsGetWarehouseIdByType_('BERAS');
+  var additionalWarehouseId = _rmmsGetWarehouseIdByType_('TAMBAHAN');
   if (!warehouseId) return _rmmsErr_('Gudang asal gabah belum dipilih.');
-  var sourceWarehouse = _rmmsReadAll_('WAREHOUSES').find(function(w) { return String(w.warehouse_id) === warehouseId; });
-  if (!sourceWarehouse || !_rmmsIsActiveFlag_(sourceWarehouse.is_active)) return _rmmsErr_('Gudang asal gabah tidak ditemukan atau tidak aktif.');
-  if (!outputWarehouseId) return _rmmsErr_('Gudang hasil produksi dengan tipe BERAS belum tersedia atau tidak aktif.');
+  try { _rmmsRequireActiveWarehouseType_(warehouseId, 'GABAH', 'Gudang asal gabah'); }
+  catch (warehouseError) { return _rmmsErr_(warehouseError.message); }
+  if (!outputWarehouseId) return _rmmsErr_('Gudang hasil beras bertipe BERAS belum tersedia atau tidak aktif.');
   var dateStr = String(data.date || _rmmsTodayStr_()).slice(0, 10);
 
   var gabahInput = Number(data.gabahInput) || 0;
@@ -2257,6 +2287,7 @@ function _rmmsCreateProduction_(data, user) {
   var dedakQty = Number(data.dedakQty) || 0;
   var sekamQty = Number(data.sekamQty) || 0;
   var totalOutput = berasQty + dedakQty + sekamQty;
+  if ((dedakQty > 0 || sekamQty > 0) && !additionalWarehouseId) return _rmmsErr_('Gudang produk tambahan bertipe TAMBAHAN belum tersedia atau tidak aktif.');
 
   if (gabahInput <= 0 || berasQty < 0 || dedakQty < 0 || sekamQty < 0 || totalOutput > gabahInput) {
     return _rmmsErr_('Input gabah harus > 0, setiap output tidak boleh negatif, dan total output tidak boleh melebihi input gabah.');
@@ -2388,7 +2419,7 @@ function _rmmsCreateProduction_(data, user) {
       output_id: _rmmsNextId_('PRODUCTION_OUTPUTS', 'output_id', 'OUT'),
       production_id: batchId,
       product_id: dedakProd.product_id,
-      warehouse_id: outputWarehouseId,
+      warehouse_id: additionalWarehouseId,
       output_type: 'DEDAK',
       qty_kg: dedakQty,
       yield_pct: Number(((dedakQty / gabahInput) * 100).toFixed(2)),
@@ -2399,7 +2430,7 @@ function _rmmsCreateProduction_(data, user) {
       refType: 'PRODUCTION',
       refId: batchId,
       productId: dedakProd.product_id,
-      warehouseId: outputWarehouseId,
+      warehouseId: additionalWarehouseId,
       qtyDelta: dedakQty,
       unitCost: dedakHpp,
       note: 'Hasil Dedak Giling ' + batchId
@@ -2410,7 +2441,7 @@ function _rmmsCreateProduction_(data, user) {
       output_id: _rmmsNextId_('PRODUCTION_OUTPUTS', 'output_id', 'OUT'),
       production_id: batchId,
       product_id: sekamProd.product_id,
-      warehouse_id: outputWarehouseId,
+      warehouse_id: additionalWarehouseId,
       output_type: 'SEKAM',
       qty_kg: sekamQty,
       yield_pct: Number(((sekamQty / gabahInput) * 100).toFixed(2)),
@@ -2421,7 +2452,7 @@ function _rmmsCreateProduction_(data, user) {
       refType: 'PRODUCTION',
       refId: batchId,
       productId: sekamProd.product_id,
-      warehouseId: outputWarehouseId,
+      warehouseId: additionalWarehouseId,
       qtyDelta: sekamQty,
       unitCost: sekamHpp,
       note: 'Hasil Sekam Giling ' + batchId
@@ -2732,12 +2763,17 @@ function _rmmsSyncMarketplace_(data, user) {
 
 function _rmmsAdjustInventory_(data, user) {
   var productId = String(data.productId || '');
-  var warehouseId = String(data.warehouseId || data.fromWarehouseId || 'WH-0002');
+  var warehouseId = String(data.warehouseId || data.fromWarehouseId || '').trim();
   var qty = Number(data.qty) || 0;
   var dir = String(data.direction || 'IN').toUpperCase();
-  if (!productId || qty <= 0) return _rmmsErr_('Produk dan jumlah stok harus diisi.');
-
+  if (!productId || !warehouseId || qty <= 0) return _rmmsErr_('Produk, gudang, dan jumlah stok harus diisi.');
   if (dir !== 'IN' && dir !== 'OUT') return _rmmsErr_('Arah penyesuaian stok harus IN atau OUT.');
+  var adjustProduct = _rmmsReadAll_('PRODUCTS').find(function(p) { return String(p.product_id) === productId; });
+  if (!adjustProduct || !_rmmsIsProductActive_(adjustProduct)) return _rmmsErr_('Produk tidak ditemukan atau tidak aktif.');
+  var expectedWarehouseType = _rmmsGetProductWarehouseType_(adjustProduct);
+  if (!expectedWarehouseType) return _rmmsErr_('Kategori produk belum dapat dipetakan ke jenis gudang. Periksa master PRODUCTS.');
+  try { _rmmsRequireActiveWarehouseType_(warehouseId, expectedWarehouseType, 'Gudang penyesuaian stok'); }
+  catch (warehouseError) { return _rmmsErr_(warehouseError.message); }
   if (dir === 'OUT') {
     var currentStock = _rmmsReadAll_('STOCKS').find(function(st) {
       return String(st.product_id) === productId && String(st.warehouse_id) === warehouseId;
@@ -2764,12 +2800,18 @@ function _rmmsAdjustInventory_(data, user) {
 
 function _rmmsTransferInventory_(data, user) {
   var productId = String(data.productId || '');
-  var fromWh = String(data.fromWarehouseId || 'WH-0001');
-  var toWh = String(data.toWarehouseId || 'WH-0002');
+  var fromWh = String(data.fromWarehouseId || '').trim();
+  var toWh = String(data.toWarehouseId || '').trim();
   var qty = Number(data.qty) || 0;
-  if (!productId || qty <= 0 || fromWh === toWh) {
-    return _rmmsErr_('Data transfer gudang tidak valid.');
-  }
+  if (!productId || !fromWh || !toWh || qty <= 0 || fromWh === toWh) return _rmmsErr_('Data transfer gudang tidak valid.');
+  var transferProduct = _rmmsReadAll_('PRODUCTS').find(function(p) { return String(p.product_id) === productId; });
+  if (!transferProduct || !_rmmsIsProductActive_(transferProduct)) return _rmmsErr_('Produk transfer tidak ditemukan atau tidak aktif.');
+  var transferWarehouseType = _rmmsGetProductWarehouseType_(transferProduct);
+  if (!transferWarehouseType) return _rmmsErr_('Kategori produk belum dapat dipetakan ke jenis gudang. Periksa master PRODUCTS.');
+  try {
+    _rmmsRequireActiveWarehouseType_(fromWh, transferWarehouseType, 'Gudang asal transfer');
+    _rmmsRequireActiveWarehouseType_(toWh, transferWarehouseType, 'Gudang tujuan transfer');
+  } catch (warehouseError) { return _rmmsErr_(warehouseError.message); }
   var sourceStock = _rmmsReadAll_('STOCKS').find(function(st) {
     return String(st.product_id) === productId && String(st.warehouse_id) === fromWh;
   });
