@@ -1865,13 +1865,25 @@
         if (name.indexOf('DEDAK') !== -1 || name.indexOf('BEKATUL') !== -1 || name.indexOf('SEKAM') !== -1) return 'TAMBAHAN';
         return '';
       };
+      var getWarehouseType = function(warehouse) {
+        if (!warehouse) return '';
+        var type = String(warehouse.type || warehouse.warehouseType || warehouse.warehouse_type || '').trim().toUpperCase();
+        if (type) return type;
+        var id = String(warehouse.id || warehouse.warehouseId || warehouse.warehouse_id || '').trim().toUpperCase();
+        var name = String(warehouse.name || warehouse.warehouseName || warehouse.warehouse_name || '').trim().toUpperCase();
+        if (id === 'WH-GABAH' || name.indexOf('GABAH') !== -1) return 'GABAH';
+        if (id === 'WH-BERAS' || name.indexOf('BERAS') !== -1) return 'BERAS';
+        if (id === 'WH-TAMBAHAN' || name.indexOf('TAMBAHAN') !== -1) return 'TAMBAHAN';
+        return '';
+      };
       var operationalInventory = [];
       var unmappedInventory = [];
       d.inventory.forEach(function(inv) {
         var product = getProductById(inv.productId);
         var warehouse = d.warehouses.find(function(w) { return w.id === inv.warehouseId; });
         var expectedType = getExpectedWarehouseType(product);
-        if (warehouse && warehouse.isActive !== false && expectedType && String(warehouse.type || '').toUpperCase() === expectedType) {
+        var actualWarehouseType = getWarehouseType(warehouse);
+        if (warehouse && warehouse.isActive !== false && expectedType && actualWarehouseType === expectedType) {
           operationalInventory.push(inv);
         } else {
           unmappedInventory.push({ inventory: inv, product: product, warehouse: warehouse, expectedType: expectedType });
