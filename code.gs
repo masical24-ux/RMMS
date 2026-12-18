@@ -3215,3 +3215,64 @@ function _rmmsResetDemoData_(user) {
   _rmmsLogAudit_(user, 'SYSTEM', 'RESET_DEMO', 'Mereset seluruh data contoh transaksi & mengembalikan saldo awal');
   return _rmmsOk_(null, 'Seluruh data transaksi contoh berhasil direset.');
 }
+
+/**
+ * Menambahkan master gudang produk sampingan secara aman.
+ * Jalankan manual satu kali dari Apps Script setelah memastikan spreadsheet aktif benar.
+ * Fungsi ini TIDAK memindahkan saldo, mengubah STOCKS, atau menulis STOCK_LEDGER.
+ * Jika ID/kode gudang sudah ada, fungsi berhenti tanpa mengubah data.
+ */
+function RMMS_addWarehouseTambahanOnce() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var sheet = _rmmsGetSpreadsheet_().getSheetByName('WAREHOUSES');
+    if (!sheet) throw new Error('Sheet WAREHOUSES tidak ditemukan.');
+
+    var values = sheet.getDataRange().getValues();
+    if (!values.length) throw new Error('Header WAREHOUSES kosong.');
+    var headers = values[0].map(function(h) { return String(h || '').trim(); });
+    var required = ['warehouse_id', 'warehouse_code', 'warehouse_name', 'warehouse_type', 'status'];
+    required.forEach(function(key) {
+      if (headers.indexOf(key) === -1) throw new Error('Kolom wajib tidak ditemukan: ' + key);
+    });
+
+    var idIdx = headers.indexOf('warehouse_id');
+    var codeIdx = headers.indexOf('warehouse_code');
+    var typeIdx = headers.indexOf('warehouse_type');
+    for (var i = 1; i < values.length; i++) {
+      var existingId = String(values[i][idIdx] || '').trim().toUpperCase();
+      var existingCode = String(values[i][codeIdx] || '').trim().toUpperCase();
+      if (existingId === 'WH-TAMBAHAN' || existingCode === 'GDG-04') {
+        var existingType = String(values[i][typeIdx] || '').trim().toUpperCase();
+        if (existingId === 'WH-TAMBAHAN' && existingCode === 'GDG-04' && existingType === 'TAMBAHAN') {
+          return 'WH-TAMBAHAN sudah tersedia. Tidak ada perubahan.';
+        }
+        throw new Error('Konflik: WH-TAMBAHAN atau GDG-04 sudah digunakan dengan identitas/jenis berbeda. Tidak ada perubahan.');
+      }
+    }
+
+    var now = _rmmsNowStr_();
+    var record = {
+      warehouse_id: 'WH-TAMBAHAN',
+      warehouse_code: 'GDG-04',
+      warehouse_name: 'Gudang Produk Sampingan',
+      warehouse_type: 'TAMBAHAN',
+      location: 'Area Penyimpanan Produk Sampingan',
+      capacity_kg: '',
+      pic_name: '',
+      status: 'ACTIVE',
+      created_at: now,
+      updated_at: now,
+      is_active: true
+    };
+    var newRow = headers.map(function(h) {
+      return Object.prototype.hasOwnProperty.call(record, h) ? record[h] : '';
+    });
+    sheet.appendRow(newRow);
+    SpreadsheetApp.flush();
+    return 'Berhasil menambahkan WH-TAMBAHAN. Tidak ada saldo atau riwayat transaksi yang diubah.';
+  } finally {
+    lock.releaseLock();
+  }
+}
